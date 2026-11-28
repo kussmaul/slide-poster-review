@@ -33,7 +33,7 @@ agent), and produces a scorecard. Next steps are in [QUEUE.md](QUEUE.md).
 
    | Agent | For all your projects | For one project |
    |---|---|---|
-   | Claude Code | `~/.claude/skills/` | `.claude/skills/` in the project |
+   | Claude Code | `~/.claude/skills/` (skills uploaded to your claude.ai account also load) | `.claude/skills/` in the project |
    | Claude apps (claude.ai, desktop) | Don't unzip: upload the zip as a skill in Settings. Code execution must be on. | |
    | Other agents, e.g. GitHub Copilot in VS Code | `~/.agents/skills/` | `.agents/skills/` in the project |
 
@@ -383,11 +383,45 @@ in cmd; elsewhere `ln -s "$PWD/skill/slide-poster-review" ~/.claude/skills/`).
 ### Releases
 
 The download link in [Install](#install) points to the zip attached to the latest GitHub release.
-To publish one, push a version tag; `.github/workflows/release.yml` builds the zip with
-`tools/build_skill_zip.py` and creates the release:
+`.github/workflows/release.yml` makes a release whenever a version tag (`v*`) is pushed: it builds
+the zip with `tools/build_skill_zip.py` and attaches it. GitHub runs the workflow from the tagged
+commit, so the tag must be on a commit that is already pushed. When to release is task 30 in
+[QUEUE.md](QUEUE.md).
 
-```
-git tag v0.1.0
-git push origin v0.1.0
-.venv/Scripts/python tools/build_skill_zip.py     # to build dist/slide-poster-review.zip locally
-```
+To publish a release, in this order:
+
+1. **Check the tests pass and the zip builds:**
+   ```
+   .venv/Scripts/python -m pytest -q tests
+   .venv/Scripts/python tools/build_skill_zip.py     # -> dist/slide-poster-review.zip
+   ```
+2. **Commit and push** everything that should be in the release:
+   ```
+   git status                 # nothing left uncommitted
+   git push origin main
+   ```
+3. **Choose the version.** Find the latest with `git tag --sort=-v:refname | head -1`. Raise the
+   middle number for new or changed checks or rubric wording (v0.1.3 → v0.2.0), and the last
+   number for fixes (v0.2.0 → v0.2.1).
+4. **Tag the pushed commit and push the tag:**
+   ```
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+5. **Wait a minute or two,** then open the repository's **Actions** tab on GitHub. The run
+   "Release skill zip" for the tag should show a green check. If it is still running, wait and
+   reload. If it failed, open it to read the log. A common cause is workflows having read-only
+   access: Settings > Actions > General > Workflow permissions must be "Read and write". After
+   fixing, redo the tag (step 6).
+6. **Only if the tag went to the wrong commit or the run failed** (no release was made), move the
+   tag to the latest pushed commit and push it again, then repeat step 5:
+   ```
+   git tag -d v0.2.0
+   git push origin :refs/tags/v0.2.0
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+   Never move a tag that already has a release; publish a new version instead.
+7. **Check the result:** the [releases page](https://github.com/kussmaul/slide-poster-review/releases)
+   lists the new version with `slide-poster-review.zip` attached, and the download link in
+   [Install](#install) gets it (the link may take a minute to update).

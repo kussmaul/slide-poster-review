@@ -14,6 +14,7 @@
 - 27: Build a solid test set: PPTX and Google Slides sources, plus PDFs exported from each. Cover 4:3 and 16:9 slides, and posters at several print sizes.
 - 28: Font-size measure (`scripts/font_size.py`): cap-height visual angle; L1–L4 bounds 10/16/22′; defaults 8H for slides and 1.5 m for posters, plus 12H and 2 m presets; FS-1 body text vs FS-2 supporting text; findings name the kind of small text (bullets, labels, ...). Done; explained in README.md.
 - 29: Validate against human judgment. Collect real decks and posters that experts rate as good or bad, run the skill on them, and compare scores and issues with the ratings (agreement, misses, false alarms). Use the results to tune thresholds and weights. Complements 25, which uses decks built with known flaws.
+- 30 (recurring): Publish a release when users should get a change: new or changed checks, rubric or SKILL.md wording, or script fixes (not for test-, eval-, or developer-only changes). Follow the steps in README.md > For developers > Releases, in order: tests and zip build; commit and push; choose the version (minor for new or changed checks and rubric wording, patch for fixes); tag the pushed commit and push the tag; wait a minute or two and check the Actions run; check the releases page and download link. The tag must be on a pushed commit that contains `.github/workflows/release.yml`. First release: v0.1.0 (2026-11-28; the first tag pointed at a commit without the workflow and had to be moved).
 
 ## 41–60 Future
 - 41: Add connectors for live Google Slides, and maybe OneDrive/SharePoint.
