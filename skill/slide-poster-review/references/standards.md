@@ -72,9 +72,12 @@ unchecked. Google Slides has no built-in checker.
 - **Hierarchy (LY-2).** Titles signal structure (Mayer's signaling principle, below). The 1.1 and
   1.2 ratios are common steps in type scales (e.g. the "minor third", 1.2). They are design
   conventions, not research findings.
-- **Few fonts (LY-3)** and **consistent title placement (LY-4)** follow graphic design guidance:
+- **Few fonts (LY-3)**, **consistent title placement (LY-4)** and **bullet text not shrunk (LY-5)**
+  follow graphic design guidance:
   Williams, *The Non-Designer's Design Book* (repetition, contrast); Duarte, *slide:ology*. The
-  bounds are conventions. Revisit after validation (QUEUE 29).
+  bounds are conventions. LY-5 counts only smaller text (more than 20% below the deck's usual
+  bullet size): shrinking, usually by autofit, is a sign of a crowded slide, while larger text on
+  a sparse slide does no harm. Revisit after validation (QUEUE 29).
 
 ## Cognitive load and multimedia learning (CL-1, CN-1)
 

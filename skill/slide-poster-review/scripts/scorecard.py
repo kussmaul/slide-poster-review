@@ -9,7 +9,7 @@ Reads from OUTPUT_DIR:
     contrast.json      (contrast.py)    measured items CT-*
     color.json         (color.py)       measured items CO-1, CO-2
     readability.json   (readability.py) measured items RD-1, RD-2, RD-3
-    layout.json        (layout.py)      measured items LY-1 to LY-4
+    layout.json        (layout.py)      measured items LY-1 to LY-5
     accessibility.json (accessibility.py) measured items AC-1 to AC-3
     judgments.json     (the agent)      judged items, see below
 Rubric: rubrics/default.md, then each --rubric file in order. A later file overrides fields of an

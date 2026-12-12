@@ -13,7 +13,7 @@ Writes, for each deck, NAME.pptx and NAME.expected.json:
     flaws-color.pptx    16:9 slides: colors confusable with color-vision deficiency,
                         emphasis by color alone, links, plus controls
     flaws-text.pptx     16:9 slides: sentence length, acronyms, rare words, plus controls
-    flaws-structure.pptx 16:9 slides with real title placeholders: colliding and cut-off text,
+    flaws-structure.pptx 16:9 slides with real title placeholders: colliding and cut-off text, shrunk bullets,
                         title hierarchy, alt text, missing titles, reading order, plus controls
     flaws-4x3.pptx      4:3 slides with a footer and slide number on every slide: text size
                         (same levels as 16:9, since both are 7.5 in high), footers as supporting
@@ -523,9 +523,13 @@ def make_structure(out: Path, tmp: Path) -> dict:
     text(s, 0.8, 4.5, 11, 1, ["Overlapping words one"], size=28)
     text(s, 0.8, 4.55, 11, 1, ["Overlapping words two"], size=28)
 
+    _titled_layout(prs, "Bullets shrunk to fit", ["Bullet text at 20 pt", "while the other slides use 28 pt",
+                                                     "as autofit does on a crowded slide"], body_size=20)
+
     save(prs, out / "flaws-structure.pptx")
     return {"deck": "flaws-structure.pptx", "kind": "slides", "hidden": [11], "expect": exp,
-            "items": {"AC-1": 2, "AC-2": 3, "AC-3": 2}}
+            "items": {"AC-1": 2, "AC-2": 3, "AC-3": 3,  # 1 of 10 titled slides reads a picture first
+                      "LY-5": 2}}  # slide 12 of 9 slides with bullets (slide 9's larger text doesn't count)
 
 
 def make_4x3(out: Path, tmp: Path) -> dict:

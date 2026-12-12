@@ -1,4 +1,4 @@
-"""Check layout and consistency (rubric items LY-1 to LY-4); collect hints for CL-1 and DG-1.
+"""Check layout and consistency (rubric items LY-1 to LY-5); collect hints for CL-1 and DG-1.
 
 Usage:
     python scripts/layout.py OUTPUT_DIR [--kind slides|poster]
@@ -28,6 +28,11 @@ LY-4  Titles in a consistent place: within each slide layout (or the whole deck 
       the page, or 10% in size; e.g. shrunk by autofit). Share of titled slides that differ:
         Level 4  none                  Level 3  up to 10%
         Level 2  up to 25%             Level 1  more than 25%
+LY-5  Body text not shrunk: each slide's main bullet size (most common size of its top-level
+      bullets, by characters) vs. the most common one in the deck; slides more than 20% smaller
+      differ (e.g. shrunk by autofit to fit more text). Larger text is not counted. Share of
+      slides with bullets that differ: Level 4 none, Level 3 up to 10%, Level 2 up to 30%,
+      Level 1 more than 30%. Needs at least 3 slides with bullets.
 Posters: LY-1 and LY-3 only. Hidden slides are not scored.
 """
 from __future__ import annotations
@@ -52,6 +57,7 @@ OVERFLOW_MIN_PT, OVERFLOW_SHARE = 2.0, 0.15   # text this far past its shape's e
 HIERARCHY_BOUNDS = (0.99, 1.1, 1.2)   # L2, L3, L4 lower bounds of title / body cap ratio
 FONT_MIN_SHARE = 0.02
 POS_TOL, SIZE_TOL = 0.02, 0.10
+SHRUNK_TOL = 0.20                  # LY-5: bullets this much smaller than the deck's usual size
 COLOR_TOL = 60                     # max RGB channel difference for "this text's color"
 COVERED_SHARE = 0.02               # below this share of its color in the overlap, a text is covered
 SYMBOL_FONT = re.compile(r"symbol|wingding|webding|dingbat|emoji|marlett|fontawesome|materialicons", re.I)
@@ -248,7 +254,7 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
     fs.assign_kinds(text["pages"], pptx)
     unit_word = ("slide", "slides") if kind == "slides" else ("page", "pages")
 
-    units, family_chars, titles = [], Counter(), []
+    units, family_chars, titles, bullet_sizes = [], Counter(), [], []
     for p in text["pages"]:
         i = p["index"]
         u = {"page": i, "hidden": hidden.get(i, False)}
@@ -279,6 +285,13 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
                            "x1": x1 / p["width_pt"], "y0": y0 / p["height_pt"],
                            "cy": (y0 + y1) / 2 / p["height_pt"], "y1": y1 / p["height_pt"],
                            "size": max(s["size_pt"] for s in title_spans)})
+        if kind == "slides" and not u["hidden"]:
+            by_size = Counter()
+            for s in main:
+                if s.get("kind") == "bullet":
+                    by_size[round(s["size_pt"] * 2) / 2] += len(re.sub(r"\s", "", s["text"]))
+            if by_size:
+                bullet_sizes.append({"page": i, "size": by_size.most_common(1)[0][0]})
         if not u["hidden"]:
             for s in body:
                 if not SYMBOL_FONT.search(s["font"]):
@@ -396,6 +409,27 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
                         f"{unit_word[0]} {ex['page']}).", "medium")
     else:
         items["LY-4"] = {"level": None, "units": 0}
+
+    # LY-5
+    if len(bullet_sizes) >= 3:
+        ref = _mode([b["size"] for b in bullet_sizes], 0.5)
+        off = [b for b in bullet_sizes if ref - b["size"] > SHRUNK_TOL * ref]
+        level = _share_level(len(off), len(bullet_sizes), (0, 0.10, 0.30))
+        items["LY-5"] = {"level": level, "units": len(bullet_sizes), "confidence": "high" if pptx else "medium",
+                         "common_size_pt": ref}
+        for u in units:
+            hit = next((b for b in off if b["page"] == u["page"]), None)
+            if hit:
+                u["LY-5"] = {"level": 2, "size_pt": hit["size"]}
+        if off:
+            n = len(off)
+            ex = min(off, key=lambda b: (b["size"], b["page"]))
+            add_finding("LY-5", level, [{"page": b["page"]} for b in off],
+                        f"On {n} {unit_word[n != 1]}, the bullet text is much smaller than on the rest of the deck.",
+                        f"For example: {_where([b['page'] for b in off], kind)}. Most slides use {ref:g} pt; "
+                        f"{unit_word[0]} {ex['page']} uses {ex['size']:g} pt (often autofit shrinking a crowded slide).", items["LY-5"]["confidence"])
+    else:
+        items["LY-5"] = {"level": None, "units": len(bullet_sizes)}
 
     hints = {"covered_text": [{"page": u["page"], "text": c["text"]} for u in scored for c in u["LY-1"]["covered"]],
              "slides_over_40_words": [u["page"] for u in scored if u["hints"]["body_words"] > 40],

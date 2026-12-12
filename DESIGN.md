@@ -75,7 +75,9 @@ Separate from the POGIL claude-skills project (review / simulate / split).
   of slides: none / one or up to 5% / up to 10% / more. LY-2 title vs largest body cap height
   1.2 / 1.1 / about 1.0, 90% rule. LY-3 font families with at least 2% of body characters
   1-2 / 3 / 4 / 5+. LY-4 title anchor (left/center/right, top/middle/bottom: fewest outliers) and
-  size vs the mode per PPTX layout; tolerance 2% / 10%. Hints for judged CL-1 (words, lines,
+  size vs the mode per PPTX layout; tolerance 2% / 10%. LY-5 each slide's most common top-level
+  bullet size vs the deck's mode; slides more than 20% smaller count (larger don't; D10); share
+  none / up to 10% / up to 30% / more. Hints for judged CL-1 (words, lines,
   bullets per slide) and DG-1 (PPTX chart facts).
 - **Accessibility** (accessibility.py, PPTX only): AC-1 alt text (file/default names = missing,
   Office auto text = unchecked; group alt covers children; decorative excluded) 100 / 90 / 50%;

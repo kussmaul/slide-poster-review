@@ -168,6 +168,17 @@ rating records its confidence.
 - Level 2: Up to 25% differ.
 - Level 1: More than 25% differ.
 
+### LY-5 Bullet text not shrunk
+- section: Layout
+- weight: 1
+- measure: layout
+- source: Consistency; design guidance (autofit shrinking text is a sign of a crowded slide)
+- more: references/standards.md
+- Level 4: Bullet text is about the same size on every slide (none more than 20% smaller than the deck's usual size).
+- Level 3: Up to 10% of slides with bullets have bullet text more than 20% smaller than usual (e.g. shrunk to fit).
+- Level 2: Up to 30% of slides.
+- Level 1: More than 30% of slides.
+
 ### AC-1 Alt text for graphics
 - section: Accessibility
 - weight: 2
