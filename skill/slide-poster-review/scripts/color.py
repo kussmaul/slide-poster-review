@@ -18,6 +18,9 @@ CO-1  Colors that look alike with color-vision deficiency. On each page, find th
       charts and diagrams pasted as pictures. For .pptx files, the colors of each native chart's
       series (or of its points, for pie charts) are also read from the file and compared in
       pairs, so thin lines and small legend keys count even when they cover little of the page.
+      Without a .pptx (PDF input), the PDF's vector strokes stand in: a saturated stroke color
+      drawn at least 1 pt wide over a total length of a quarter of the page width or more (e.g. a
+      chart's series line) is compared with the other stroke colors and the pixel palette.
         Level 4  no confusable pairs
         Level 3  confusable only with tritanopia (blue-yellow; about 1 in 10,000 people)
         Level 2  confusable with protanopia or deuteranopia (red-green; about 2% of men)
@@ -57,6 +60,8 @@ MIN_AREA = 0.004      # a palette colour must cover this share of the page
 MERGE_DE = 12         # palette bins closer than this are one colour
 DISTINCT_DE = 25      # clearly different with normal vision
 CONFUSE_DE = 10       # nearly the same in simulation
+STROKE_MIN_W = 1.0    # pt: thinner strokes are rules and outlines, not series lines
+STROKE_MIN_LEN = 0.25 # total stroked length per colour, as a share of the page width
 EMPH_DE = 20          # a span this far from its line's main colour is colour emphasis
 MODERATE = 0.6        # severity used for "moderate" red-green deficiency
 FLAT_SHARE = 0.8      # an image with this share of pixels in its top 8 colours is a graphic, not a photo
@@ -188,6 +193,58 @@ def chart_pairs(charts: list[dict]) -> list[dict]:
             types = confusions(a, b)
             if types:
                 pairs.append({"colors": [ct.rgb_hex(a), ct.rgb_hex(b)], "names": [na, nb], "source": "chart",
+                              "delta_e": round(de, 1), "types": types, "level": level_for(types)})
+    return sorted(pairs, key=lambda p: p["level"])
+
+
+def _path_length(items) -> float:
+    n = 0.0
+    for it in items:
+        if it[0] == "l":
+            n += abs(it[2] - it[1])
+        elif it[0] == "c":
+            n += abs(it[4] - it[1])
+        elif it[0] == "re":
+            n += 2 * (it[1].width + it[1].height)
+        elif it[0] == "qu":
+            n += 2 * (it[1].rect.width + it[1].rect.height)
+    return n
+
+
+def stroke_colors(page: pymupdf.Page) -> list[dict]:
+    """Saturated colours drawn as lines (vector strokes) long and wide enough to be a chart's series
+    lines: [{rgb, length_pt}], longest first. For PDFs without the .pptx's chart colours."""
+    lengths: dict = defaultdict(float)
+    for d in page.get_drawings():
+        col = d.get("color")
+        if col is None or d.get("type") not in ("s", "fs") or (d.get("width") or 0) < STROKE_MIN_W:
+            continue
+        if (d.get("stroke_opacity") or 1) < 0.5:
+            continue
+        rgb = tuple(round(255 * c) for c in col[:3])
+        if max(rgb) - min(rgb) > SAT_MIN:
+            lengths[rgb] += _path_length(d["items"])
+    out: list[dict] = []
+    for rgb, n in sorted(lengths.items(), key=lambda kv: -kv[1]):
+        if n < STROKE_MIN_LEN * page.rect.width:
+            continue
+        if not any(delta_e(np.array(rgb), o["rgb"]) < MERGE_DE for o in out):
+            out.append({"rgb": np.array(rgb, dtype=float), "length_pt": round(n, 1)})
+    return out
+
+
+def stroke_pairs(strokes: list[dict], pal: list[dict]) -> list[dict]:
+    """Confusable pairs among stroke colours, and between stroke colours and the pixel palette."""
+    others = [c for c in pal if all(delta_e(c["rgb"], s["rgb"]) >= MERGE_DE for s in strokes)]
+    pairs = []
+    for i, a in enumerate(strokes):
+        for b in strokes[i + 1:] + others:
+            de = float(delta_e(a["rgb"], b["rgb"]))
+            if de <= DISTINCT_DE:
+                continue
+            types = confusions(np.round(a["rgb"]), np.round(b["rgb"]))
+            if types:
+                pairs.append({"colors": [ct.rgb_hex(a["rgb"]), ct.rgb_hex(b["rgb"])], "source": "vector",
                               "delta_e": round(de, 1), "types": types, "level": level_for(types)})
     return sorted(pairs, key=lambda p: p["level"])
 
@@ -328,7 +385,11 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
                  for b in (info["bbox"] for info in page.get_image_info())]
         photos = [b for b in boxes if is_photo(img[max(0, int(b[1])):int(b[3]):2, max(0, int(b[0])):int(b[2]):2])]
         charts = [sh["chart"] for sh in slides_info.get(i, {}).get("shapes", []) if sh.get("chart")]
-        pairs = sorted(chart_pairs(charts) + confusable_pairs(palette(img, photos)), key=lambda x: x["level"])
+        pal = palette(img, photos)
+        pairs = chart_pairs(charts) + confusable_pairs(pal)
+        if not text.get("pptx"):
+            pairs += stroke_pairs(stroke_colors(page), pal)
+        pairs.sort(key=lambda x: x["level"])
         links = [tuple(l["from"]) for l in page.get_links()]
         emph = emphasis_spans(p["spans"], thin_rules(page), links)
         unit = {"page": i, "hidden": mp["hidden"],

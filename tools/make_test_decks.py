@@ -408,9 +408,10 @@ def make_text(out: Path, tmp: Path) -> dict:
     e(6, 4)
 
     s = titled(prs, "Undefined acronyms")
-    text(s, 0.8, 2.0, 11.5, 4.5, bullets(["Check the XQZ before class", "Send the BRV to your team"]),
+    text(s, 0.8, 2.0, 11.5, 4.5, bullets(["Check the XQZ before class", "Send the BRV to your team",
+                                          "Bring your QVR notes"]),
          size=32)
-    e(7, 4, "two acronyms that are never spelled out")
+    e(7, 4, "two acronyms that are never spelled out, one (QVR) spelled out only on slide 9")
 
     s = titled(prs, "Rare words")
     text(s, 0.8, 2.0, 11.5, 4.5, bullets(["Ubiquitous heuristics obfuscate epistemological paradigms",
@@ -421,7 +422,8 @@ def make_text(out: Path, tmp: Path) -> dict:
     s = titled(prs, "Not problems")
     text(s, 0.8, 2.0, 11.5, 4.5, bullets(["Don't forget: search with AND, OR, and NOT",
                                           "Ask for help at help@example.org",
-                                          "Maria and Kenji teachers' notes, 2nd edition"]), size=32)
+                                          "Maria and Kenji teachers' notes, 2nd edition",
+                                          "Quick Vocabulary Review (QVR) notes are short"]), size=32)
     e(9, 4, "contractions, capitals, email, names, ordinals")
 
     s = titled(prs, "Hidden slide with a long sentence", hidden=True)
@@ -431,7 +433,7 @@ def make_text(out: Path, tmp: Path) -> dict:
 
     save(prs, out / "flaws-text.pptx")
     return {"deck": "flaws-text.pptx", "kind": "slides", "hidden": [10], "expect": exp,
-            "items": {"RD-1": 2, "RD-2": 1, "RD-3": 3}}
+            "items": {"RD-1": 2, "RD-2": 1, "RD-3": 2}}  # RD-3: XQZ, BRV never; QVR late
 
 
 def _titled_layout(prs, title, body=None, title_size=None, body_size=28, hidden=False):
@@ -886,8 +888,11 @@ def make_judged_low(out: Path, tmp: Path) -> dict:
         "The vendor's support line is hit or miss", "Accessibility review still pending"], body_size=24)
     _titled_layout(prs, "Next steps", [
         "Decide by March", "Talk to the dean about funding", "Ask the bookstore about bundles",
-        "Finish the accessibility review"], body_size=28)
-    # FM-1: no outline, references, or questions slide (three missing); FM-3: 9 content slides in 5 minutes
+        "Finish the accessibility review"], body_size=28)  # FM-1: to-dos only, so not a conclusion (D11)
+    _titled_layout(prs, "References", [
+        "Lee, K. (2024). Online homework at scale: Costs and completion. Journal of College "
+        "Mathematics, 12(2), 45-60."], body_size=24)
+    # FM-1: no outline, conclusion, or questions slide (three missing); FM-3: 9 content slides in 5 minutes
     save(prs, out / "judged-low.pptx")
     return {"deck": "judged-low.pptx", "kind": "slides", "hidden": [], "expect": [],
             "intake": {"rubric": COURSE_RUBRIC, "time_limit_minutes": 5},

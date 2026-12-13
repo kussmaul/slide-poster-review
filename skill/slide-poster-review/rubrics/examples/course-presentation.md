@@ -21,10 +21,10 @@ from FM-1 below.
 - section: Format
 - weight: 2
 - source: assignment (edit to match yours)
-- Level 4: Title slide with the presenters' names and the date; an agenda or outline; the main content; a conclusion or summary; references; a final slide for questions or discussion.
+- Level 4: Title slide with the presenters' names and the date; an agenda or outline; the main content; a conclusion or summary; references; a final slide for questions or discussion. A "next steps" or "future work" slide counts as the conclusion only if it also states what was found; a list of to-dos alone does not.
 - Level 3: One required slide is missing.
 - Level 2: Two or three are missing.
-- Level 1: Most are missing.
+- Level 1: Four or more are missing.
 
 ### FM-2 Sources are cited where they are used
 - section: Format

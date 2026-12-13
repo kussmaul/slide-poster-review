@@ -20,7 +20,7 @@ targets; AAA is enhanced.
 | AC-1 | 1.1.1 Non-text Content: text alternatives | A | Alt text on pictures, charts, SmartArt, media |
 | AC-2 | 2.4.2 Page Titled; 2.4.6 Headings and Labels | A; AA | Slide title placeholder present and distinct |
 | AC-3 | 1.3.2 Meaningful Sequence | A | Title read first |
-| RD-3 | 3.1.4 Abbreviations | AAA | Acronyms spelled out somewhere in the deck |
+| RD-3 | 3.1.4 Abbreviations | AAA | Acronyms spelled out at or before first use |
 | LY-4 | 3.2.3 Consistent Navigation; 3.2.4 Consistent Identification | AA | By analogy only: titles in a consistent place |
 
 **Large text.** WCAG defines it as at least 18 pt, or 14 pt bold, at typical reading distance.

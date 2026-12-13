@@ -35,7 +35,8 @@ RD-2  Sentence length. Sentences are split at . ? ! ; : and at bullets. A slide'
 RD-3  Acronyms defined. Distinct acronyms (2-7 capitals, e.g. TPS, LLMs) with no expansion
       anywhere in the shown text, as "Think-Pair-Share (TPS)", "TPS (Think-Pair-Share)",
       "TPS = ..." or "TPS: ...". Acronyms in the CEFR lists (TV, DNA) and a few common ones
-      (PDF, USA) are exempt.
+      (PDF, USA) are exempt. An acronym first spelled out on a later slide than where it is
+      first used counts too ("defined late"): the audience meets it before they learn it.
         Level 4  none undefined
         Level 3  1-2
         Level 2  3-5
@@ -350,12 +351,15 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
     abbrevs: set = set()     # Educ., Chem., resp.: abbreviations, skipped
     name_like: set = set()   # capitalized mid-sentence in ordinary text: evidence of a name
     all_text = []
+    def_page: dict[str, int] = {}   # acronym -> first page that spells it out
     for p in text["pages"]:
         segs = segments(p)
         page = {"page": p["index"], "hidden": hidden.get(p["index"], False), "segments": segs}
         pages.append(page)
         if page["hidden"]:
             continue
+        for acr in defined_acronyms("\n".join(seg["text"] for seg in segs)):
+            def_page.setdefault(acr, p["index"])
         for seg in segs:
             all_text.append(seg["text"])
             abbrevs.update(m.lower() for m in re.findall(r"\b([A-Z][a-z]{1,5}|[a-z]{2,4})\.(?=[\s,;:)]|$)", seg["text"])
@@ -512,19 +516,35 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
 
     # RD-3
     acr_list = [{"acronym": a, "defined": a in defined, "count": v["count"], "pages": v["pages"],
-                 "first_page": v["pages"][0]} for a, v in sorted(acronyms.items(), key=lambda kv: kv[1]["pages"][0])]
-    undefined = [a for a in acr_list if not a["defined"]]
+                 "first_page": v["pages"][0], "defined_page": def_page.get(a)}
+                for a, v in sorted(acronyms.items(), key=lambda kv: kv[1]["pages"][0])]
+    for a in acr_list:
+        a["late"] = bool(a["defined"] and a["defined_page"] and a["defined_page"] > a["first_page"])
+    never = [a for a in acr_list if not a["defined"]]
+    late = [a for a in acr_list if a["late"]]
+    undefined = never + late
     if scored:
         level = _level(len(undefined), ACRONYM_BOUNDS, False)
         items["RD-3"] = {"level": level, "units": len(scored), "confidence": "medium",
-                         "acronyms": len(acr_list), "undefined": len(undefined)}
+                         "acronyms": len(acr_list), "undefined": len(undefined), "defined_late": len(late)}
         if undefined:
             n = len(undefined)
-            shown = sorted(undefined, key=lambda a: -a["count"])[:6]
-            headline = f"{n} acronym{'s are' if n != 1 else ' is'} used without being spelled out."
-            details = ("For example: " + ", ".join(f"{a['acronym']} ({unit_word[0]} {a['first_page']})"
-                                                   for a in shown) +
-                       ". The audience may know some of these.")
+            parts = []
+            if never:
+                parts.append(f"{len(never)} never spelled out")
+            if late:
+                parts.append(f"{len(late)} spelled out only after first use")
+            headline = f"{n} acronym{'s are' if n != 1 else ' is'} used before being spelled out ({', '.join(parts)})."
+            shown = sorted(never, key=lambda a: -a["count"])[:6]
+            details = ""
+            if shown:
+                details = ("Never spelled out: " + ", ".join(f"{a['acronym']} ({unit_word[0]} {a['first_page']})"
+                                                             for a in shown) + ". ")
+            if late:
+                details += ("Spelled out late: " + ", ".join(
+                    f"{a['acronym']} (used on {unit_word[0]} {a['first_page']}, spelled out on {a['defined_page']})"
+                    for a in late[:6]) + ". ")
+            details += "The audience may know some of these."
             findings.append({"id": "RD-3", "level": level, "count": n, "confidence": "medium",
                              "headline": headline, "details": details,
                              "summary": f"RD-3: {headline} {details}",

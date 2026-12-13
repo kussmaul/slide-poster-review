@@ -52,7 +52,7 @@
       "page": 7,
       "key": "RD-2",
       "level": 4,
-      "note": "two acronyms that are never spelled out"
+      "note": "two acronyms that are never spelled out, one (QVR) spelled out only on slide 9"
     },
     {
       "measure": "readability",
@@ -72,6 +72,6 @@
   "items": {
     "RD-1": 2,
     "RD-2": 1,
-    "RD-3": 3
+    "RD-3": 2
   }
 }

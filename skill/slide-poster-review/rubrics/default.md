@@ -119,10 +119,10 @@ rating records its confidence.
 - measure: readability
 - source: Plain-language guidance; WCAG 2.x 3.1.4 Abbreviations (AAA)
 - more: https://www.w3.org/WAI/WCAG22/Understanding/abbreviations.html
-- Level 4: Every acronym is spelled out somewhere in the deck, e.g. "Think-Pair-Share (TPS)".
-- Level 3: One or two acronyms are never spelled out.
-- Level 2: Three to five acronyms are never spelled out.
-- Level 1: Six or more acronyms are never spelled out.
+- Level 4: Every acronym is spelled out where it is first used (on that slide or before), e.g. "Think-Pair-Share (TPS)".
+- Level 3: One or two acronyms are never spelled out, or only on a later slide than where they first appear.
+- Level 2: Three to five acronyms.
+- Level 1: Six or more acronyms.
 
 ### LY-1 Text doesn't collide
 - section: Layout

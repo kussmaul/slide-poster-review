@@ -51,7 +51,8 @@ Level 2 is a judgment call. Revisit after validation (29).
 
 WCAG 2.x success criterion 3.1.4 *Abbreviations* (Level AAA) asks for a way to find the expanded
 form. Plain-language guides ask for acronyms to be spelled out at first use. The script counts an
-acronym as defined if it is spelled out anywhere in the shown text.
+acronym as defined if it is spelled out on the slide where it first appears or earlier; one spelled
+out only on a later slide counts against the deck ("defined late"), as does one never spelled out.
 
 ## Secondary signals: Flesch and Flesch-Kincaid
 

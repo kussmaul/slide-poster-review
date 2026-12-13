@@ -727,6 +727,23 @@ def test_chart_series_colors_for_co1(generated):
     assert cols == [[{"name": "Before", "rgb": "#0072b2"}, {"name": "After", "rgb": "#e69f00"}]]
 
 
+def test_pdf_stroke_colors_for_co1(generated, tmp_path):
+    """Without the .pptx, CO-1 reads the PDF's vector strokes, so thin chart lines still count."""
+    import shutil
+    src = tmp_path / "judged-low.pdf"
+    shutil.copy(generated["judged-low.pptx"][0] / "source.pdf", src)
+    d = render.render(src, tmp_path / "out")
+    extract_text.extract(d)
+    color.measure(d)
+    c = load(d, "color.json")
+    p5 = next(u for u in c["units"] if u["page"] == 5)["CO-1"]
+    vec = [x for x in p5["pairs"] if x.get("source") == "vector"]
+    assert p5["level"] == 1 and vec and vec[0]["level"] == 1
+    assert set(vec[0]["colors"]) == {"#6b8e23", "#2ca02c"}  # 'Sec 05' and 'Sec 01' in the .pptx
+    others = [u for u in c["units"] if u["page"] != 5]
+    assert not any(x.get("source") == "vector" for u in others for x in u["CO-1"]["pairs"])
+
+
 def test_chart_colors_default_to_theme_accents(tmp_path):
     from pptx import Presentation
     from pptx.chart.data import CategoryChartData

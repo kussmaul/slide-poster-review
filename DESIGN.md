@@ -53,7 +53,8 @@ Separate from the POGIL claude-skills project (review / simulate / split).
   CO-1 (measured, medium confidence): page palette of saturated colors (≥0.4% of page; photos excluded:
   <80% of pixels in their top 8 colors), plus, for .pptx, each native chart's series colors (or
   points, with varyColors) from the chart XML (theme colors resolved; automatic = accent1..6 in
-  order); pairs with ΔE76 > 25 normally but < 10 simulated. Viénot 1999
+  order), or, without a .pptx, the PDF's saturated vector strokes (≥1 pt wide, total length ≥¼ page
+  width per color; compared with each other and the pixel palette); pairs with ΔE76 > 25 normally but < 10 simulated. Viénot 1999
   protan/deutan, Brettel 1997 tritan, Machado 2009 severity 0.6. Levels: tritan only 3, red-green 2,
   moderate red-green 1. CO-2 (measured): spans differing from their block's main color (ΔE > 20) with
   same weight/style/size, no drawn underline; neutral-vs-neutral ignored; 3:1 lightness → 3, else 2,
@@ -65,7 +66,8 @@ Separate from the POGIL claude-skills project (review / simulate / split).
   assets/cefr/), inflections stripped by rule; names/numbers/acronyms skipped; pooled over the deck.
   Target by audience: general B2, l2 B1, experts C2. Levels 98 / 95 / 90% (Laufer; Hu & Nation).
   RD-2 (measured): longest sentence per slide, 15 / 20 / 30 words, 90% rule.
-  RD-3 (measured): acronyms never spelled out anywhere ("X Y Z (XYZ)", "XYZ (…)", "XYZ: …"); 0 / 1–2 / 3–5.
+  RD-3 (measured): acronyms never spelled out ("X Y Z (XYZ)", "XYZ (…)", "XYZ: …"), or spelled out only
+  on a later page than their first use (definitions found per page; hidden pages ignored); 0 / 1–2 / 3–5.
   RD-4 (judged): idioms, phrasal verbs, jargon, noun stacks; agent uses `hints` in readability.json.
   Flesch / Flesch-Kincaid (+ Flesch adaptations for de es fr it nl ru) reported, not scored.
   No textstat dependency (it pulls in nltk and downloads CMUdict at first use); see references/readability.md.
