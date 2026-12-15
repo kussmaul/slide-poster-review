@@ -102,7 +102,8 @@ format would be better. Some examples:
   [rubrics/examples/](skill/slide-poster-review/rubrics/examples/): a POGIL-style class session,
   a conference poster, and a course presentation.
 - **Where results go:** next to the reviewed file, as `DECK-review.md` (the scorecard) and
-  `DECK-marked.pdf`. Working files (page images, measurements) stay in `./slide-review/`.
+  `DECK-marked.pdf`. Reviewing the same file again replaces them, and the new review starts with
+  "Changes since the last review": scores before and after, and issues fixed, new, or still open. Working files (page images, measurements) stay in `./slide-review/`.
 - **Marked-up copy** (`DECK-marked.pdf`): one page per slide, so page numbers match the deck. Each
   slide with a measured issue has a numbered box at each place (red Level 1, orange Level 2, amber
   Level 3), and below the slide, notes in black text listing the numbered places, slide-wide

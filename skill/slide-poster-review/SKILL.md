@@ -142,7 +142,8 @@ python scripts/annotate.py OUTPUT_DIR [--rubric CONTEXT.md]    # DECK-marked.pdf
 
 Run `annotate.py` after judging, so the marked copy includes the judged issues on their slides.
 Both scripts print the path they wrote. If one says it replaced an earlier file (a previous
-review of the same deck), tell the user.
+review of the same deck), tell the user. A re-review starts with "Changes since the last review"
+(from data hidden in the earlier `DECK-review.md`): lead with that when you summarize.
 
 Show the user the contents of `OUTPUT_DIR/scorecard.md`. Then briefly offer details on any issue,
 e.g. which slides are affected (`font_size.json` → `findings[].units`). Don't add rewrites.

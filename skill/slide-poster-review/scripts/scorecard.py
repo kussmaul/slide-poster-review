@@ -281,6 +281,62 @@ def render_markdown(src_name: str, context: str, sc: dict, notices: list, judgme
     return "\n".join(L)
 
 
+DATA_TAG = "slide-poster-review:data"   # hidden data in DECK-review.md, for the next review's comparison
+
+
+def snapshot(sc: dict) -> dict:
+    """What the next review compares against: overall, sections, item levels, issues."""
+    import datetime
+    return {"date": datetime.date.today().isoformat(), "overall": sc["overall"],
+            "sections": {r["section"]: r["score"] for r in sc["sections"]},
+            "items": {it["id"]: {"name": it["name"], "level": it["level"]} for r in sc["sections"] for it in r["items"]},
+            "issues": {i["id"]: {"name": i["name"], "level": i["level"], "count": i.get("count", 0)} for i in sc["issues"]}}
+
+
+def read_snapshot(review: Path) -> dict | None:
+    """The hidden data saved at the end of an earlier DECK-review.md, if any."""
+    try:
+        text = review.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    m = re.search(r"<!-- " + re.escape(DATA_TAG) + r" (\{.*?\}) -->", text, re.S)
+    try:
+        return json.loads(m.group(1)) if m else None
+    except ValueError:
+        return None
+
+
+def changes_section(old: dict, new: dict, unit: str = "slides") -> list[str]:
+    """Markdown: what changed since the last review (D29)."""
+    def fmt(v):
+        return "—" if v is None else f"{v:.1f}"
+    L = [f"## Changes since the last review ({old.get('date', 'earlier')})", "",
+         f"Overall {fmt(old.get('overall'))} → {fmt(new['overall'])}.", ""]
+    changed = [(iid, it["name"], old["items"][iid]["level"], it["level"]) for iid, it in new["items"].items()
+               if iid in old.get("items", {}) and old["items"][iid]["level"] != it["level"]]
+    if changed:
+        L += ["| Item | Before | Now |", "|---|---|---|"]
+        L += [f"| {name} | {a} | {b} |" for _, name, a, b in sorted(changed, key=lambda c: c[3] - c[2])]
+        L.append("")
+    else:
+        L += ["No item changed level.", ""]
+    oi, ni = old.get("issues", {}), new["issues"]
+    fixed = [v["name"] for k, v in oi.items() if k not in ni]
+    added = [v["name"] for k, v in ni.items() if k not in oi]
+    still = [(v["name"], oi[k].get("count", 0), v.get("count", 0)) for k, v in ni.items() if k in oi]
+    if fixed:
+        L.append("**Fixed:** " + "; ".join(fixed) + ".")
+    if added:
+        L.append("**New:** " + "; ".join(added) + ".")
+    if still:
+        L.append("**Still open:** " + "; ".join(
+            f"{n} ({a} → {b} {unit})" if a != b and (a or b) else n for n, a, b in still) + ".")
+    new_items = [it["name"] for iid, it in new["items"].items() if iid not in old.get("items", {})]
+    if new_items:
+        L.append("**Not assessed last time:** " + "; ".join(new_items) + ".")
+    return L + [""]
+
+
 def build(out_dir: Path, extra_rubrics: list[Path] = (), dest: Path | None = None) -> Path:
     """Write OUTPUT_DIR/scorecard.md and .json; with `dest`, also copy the .md there as DECK-review.md."""
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
@@ -295,6 +351,14 @@ def build(out_dir: Path, extra_rubrics: list[Path] = (), dest: Path | None = Non
     rd = _read(out_dir / "readability.json")
     names = [rubric_title(Path(r)) for r in extra_rubrics]
     md = render_markdown(src_name, _context_line(manifest, fs, rd), sc, notices, judgments, problems, names)
+    review = Path(dest) / f"{Path(manifest['source']).stem}-review.md" if dest else None
+    old = read_snapshot(review) if review else None
+    snap = snapshot(sc)
+    if old:  # D29: a re-review says what changed, at the top, after the score table
+        unit = "slides" if manifest.get("kind_guess", "slides") == "slides" else "pages"
+        lines = md.split("\n")
+        at = next((k for k, l in enumerate(lines) if l.startswith("4 is best.")), len(lines) - 1) + 1
+        md = "\n".join(lines[:at] + [""] + changes_section(old, snap, unit) + lines[at:])
     marked = _read(out_dir / "marked.json")
     if marked and marked["pages"]:
         n = len(marked["pages"])
@@ -309,9 +373,8 @@ def build(out_dir: Path, extra_rubrics: list[Path] = (), dest: Path | None = Non
          "key_ideas": (judgments or {}).get("key_ideas")}, indent=2, ensure_ascii=False), encoding="utf-8")
     if dest:
         Path(dest).mkdir(parents=True, exist_ok=True)
-        review = Path(dest) / f"{Path(manifest['source']).stem}-review.md"
         replaced = review.exists()
-        review.write_text(md, encoding="utf-8")
+        review.write_text(md + f"\n<!-- {DATA_TAG} {json.dumps(snap, ensure_ascii=False)} -->\n", encoding="utf-8")
         print(f"Review: {review.resolve()}" + (" - replaced the previous review" if replaced else ""),
               file=sys.stderr)
     return out_dir / "scorecard.md"

@@ -775,7 +775,7 @@ def test_marked_copy(generated, tmp_path):
     assert {l["page"] for l in links} == {p - 1 for p in by_page}  # each heading links to its slide
     sc = scorecard.build(d, dest=tmp_path).read_text(encoding="utf-8")
     assert "**Marked-up copy:** `flaws-structure-marked.pdf`" in sc
-    assert (tmp_path / "flaws-structure-review.md").read_text(encoding="utf-8") == sc
+    assert (tmp_path / "flaws-structure-review.md").read_text(encoding="utf-8").startswith(sc)  # + hidden data (D29)
     # color: confusable pairs go in the slide-wide notes, with the series names
     _, low_notes = annotate.collect(generated["judged-low.pptx"][0])
     assert any(n["id"] == "CO-1" and "Sec 01" in n["text"] for n in low_notes[5])
@@ -795,6 +795,28 @@ def test_marked_copy_notes(generated, tmp_path):
     assert all(n["text"] for ns in notes.values() for n in ns)  # no notes without a slide-specific detail
     ac1 = load(work, "accessibility.json")["items"]["AC-1"]["level"]
     assert all(b["level"] == ac1 for bs in boxes.values() for b in bs if b["id"] == "AC-1" and b["what"] == "no alt text")
+
+
+def test_review_compares_with_last_review(generated, tmp_path):
+    """D29: a re-review says what changed; the previous results are hidden data in DECK-review.md."""
+    d, _ = generated["flaws-structure.pptx"]
+    first = scorecard.build(d, dest=tmp_path).read_text(encoding="utf-8")
+    assert "Changes since the last review" not in first
+    review = tmp_path / "flaws-structure-review.md"
+    snap = scorecard.read_snapshot(review)
+    assert snap and snap["items"]["LY-1"]["level"] == 1
+    # pretend the last review was worse on AC-1 and had an issue that is now gone
+    snap["items"]["AC-1"]["level"] = 1
+    snap["issues"]["XX-9"] = {"name": "Old problem", "level": 1, "count": 3}
+    snap["date"] = "2026-12-01"
+    text = review.read_text(encoding="utf-8")
+    review.write_text(text[:text.index("<!-- ")] + f"<!-- {scorecard.DATA_TAG} {json.dumps(snap)} -->\n",
+                      encoding="utf-8")
+    second = scorecard.build(d, dest=tmp_path).read_text(encoding="utf-8")
+    assert "## Changes since the last review (2026-12-01)" in second
+    assert "| Alt text for graphics | 1 | 2 |" in second and "**Fixed:** Old problem." in second
+    assert second.index("Changes since") < second.index("## Issues")
+    assert review.read_text(encoding="utf-8").count(scorecard.DATA_TAG) == 1
 
 
 def test_chart_hints_for_data_graphics(generated):
