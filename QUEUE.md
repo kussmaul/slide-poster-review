@@ -1,5 +1,20 @@
 # slide-poster-review — queue
 
+## Where things stand (2026-12-15)
+Paused for building, waiting on feedback. v0.2.0 is released and the README matches it. Three
+end-to-end trial runs (.pptx deck, PDF deck, posters) and a README walkthrough as a new user ran
+without failures; 80 tests pass; the latest blind evals of the judged items were 108 of 108 and
+54 of 54 in range.
+
+To pick up again, start with whatever input has arrived:
+- Feedback from colleagues using v0.2.0: fix what they hit first.
+- Decks or posters with expert ratings: validation, task 29 (the biggest open gap; thresholds and
+  weights are so far tested only on generated decks and agent judges).
+- A real call for posters or department template: tasks 13 and 56.
+- Google Slides exports: task 27.
+Without new input, smaller open items are 49 (handout PDFs), 45 (poster QR codes), 42 (user
+glossaries), and the deferred ones (53, 54, comments in a .pptx copy under 43).
+
 ## 11–20 Design
 - 12: Check the angle thresholds against vision and legibility research. Done: adopted 10/16/22′ at 8H for slides and 1.5 m for posters (evidence in `references/legibility-thresholds.md`). Revisit after validation (29).
 - 13: Find or draft example context rubrics for the format and content sections: one from a POGIL-style source, one conference or organization, and one course or lab. Drafted (2026-11-25), in `rubrics/examples/`, each labeled as an example to adapt (not an official rubric): `pogil-class-session.md` (FM-1 session structure, FM-2 actionable instructions, FM-3 answers not revealed early (overlaps 48); CN-1 = content and process objectives; CL-1 = supports team work), `conference-poster.md` (FM-1 required parts, FM-2 reading path, FM-3 size per the call; CN-1 = main finding in seconds; LY-4 weight 0), `course-presentation.md` (FM-1 required slides, FM-2 citations on the slide, FM-3 slides per minute). Each lists its "Judging needs" for intake; SKILL.md offers them when the user has no rubric. Scorecard: weight 0 leaves an item or section out; the context rubric's title is shown. Open: replace with real rubrics where available (e.g. a real call for posters). FM items of `course-presentation.md` and `conference-poster.md` are in the judged eval (25); the POGIL example is not.
@@ -14,7 +29,7 @@
 - 27: Build a solid test set: PPTX and Google Slides sources, plus PDFs exported from each. Cover 4:3 and 16:9 slides, and posters at several print sizes.
 - 28: Font-size measure (`scripts/font_size.py`): cap-height visual angle; L1–L4 bounds 10/16/22′; defaults 8H for slides and 1.5 m for posters, plus 12H and 2 m presets; FS-1 body text vs FS-2 supporting text; findings name the kind of small text (bullets, labels, ...). Done; explained in README.md.
 - 29: Validate against human judgment. Collect real decks and posters that experts rate as good or bad, run the skill on them, and compare scores and issues with the ratings (agreement, misses, false alarms). Use the results to tune thresholds and weights. Complements 25, which uses decks built with known flaws.
-- 30 (recurring): Publish a release when users should get a change: new or changed checks, rubric or SKILL.md wording, or script fixes (not for test-, eval-, or developer-only changes). Follow the steps in DEVELOPING.md > Releases, in order: tests and zip build; commit and push; choose the version (minor for new or changed checks and rubric wording, patch for fixes); tag the pushed commit and push the tag; wait a minute or two and check the Actions run; check the releases page and download link. The tag must be on a pushed commit that contains `.github/workflows/release.yml`. First release: v0.1.0 (2026-11-28; the first tag pointed at a commit without the workflow and had to be moved).
+- 30 (recurring): Publish a release when users should get a change: new or changed checks, rubric or SKILL.md wording, or script fixes (not for test-, eval-, or developer-only changes). Follow the steps in DEVELOPING.md > Releases, in order: tests and zip build; commit and push; choose the version (minor for new or changed checks and rubric wording, patch for fixes); tag the pushed commit and push the tag; wait a minute or two and check the Actions run; check the releases page and download link. The tag must be on a pushed commit that contains `.github/workflows/release.yml`. First release: v0.1.0 (2026-11-28; the first tag pointed at a commit without the workflow and had to be moved). v0.2.0 (2026-12-15, commit c47bc1d): new checks (LY-5, CN-2, RD-3 late acronyms, undefined-terms hint), marked-up PDF and review file next to the deck, changes since the last review, credits and footers, split multi-poster files, --skip, README for users; workflow run succeeded and the download link serves v0.2.0.
 
 ## 41–60 Future
 - 41: Add connectors for live Google Slides, and maybe OneDrive/SharePoint.
