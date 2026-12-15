@@ -262,3 +262,12 @@ rating records its confidence.
 - Level 3: The key ideas can be identified, but one or two are weakly signaled or buried among details.
 - Level 2: Key ideas must be inferred; titles are topics rather than messages, and emphasis is spread evenly.
 - Level 1: No clear key ideas; slides read as a collection of loosely related content.
+
+### CN-2 Claims match what's shown
+- section: Content
+- weight: 1
+- source: Research integrity; data-presentation guidance (Tufte: show the data honestly)
+- Level 4: Titles, text, and captions agree with the charts, tables, numbers, and other slides.
+- Level 3: One minor mismatch that doesn't change the message, e.g. a rounded or loosely worded figure.
+- Level 2: A mismatch that could mislead, e.g. text that names a different measure, group, or time than the chart shows, a number that doesn't follow from the ones given, or a claim the data don't support.
+- Level 1: Several such mismatches, or one that contradicts a main finding.

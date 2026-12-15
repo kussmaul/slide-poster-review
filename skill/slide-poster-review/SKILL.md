@@ -47,6 +47,7 @@ python scripts/color.py OUTPUT_DIR                  # color blindness, color-onl
 python scripts/readability.py OUTPUT_DIR [--audience general|l2|experts] [--lang en]
 python scripts/layout.py OUTPUT_DIR                 # colliding text, title hierarchy, fonts, consistency
 python scripts/accessibility.py OUTPUT_DIR          # alt text, slide titles, reading order (.pptx only)
+python scripts/annotate.py OUTPUT_DIR [--rubric CONTEXT.md]   # DECK-marked.pdf, next to the deck
 ```
 
 - If `render.py` fails (exit code 2 or 3), tell the user its message. It explains what to do,
@@ -115,6 +116,13 @@ the page images. Ask: is the message clear, are axes and units labeled, could la
 legend, does anything distort the data (3-D, truncated axes)? If the deck has no data graphics,
 leave DG-1 out of `judgments.json`.
 
+**Claims (for CN-2).** Compare what the slides say with what they show: each chart's title or
+caption against its data (`layout.json` → `hints.charts`, and the page images), numbers against
+each other (totals, differences, percentages), and the method or setup against the results (the
+same groups, measures, and times). Note each mismatch with its slides. A rounded figure is minor;
+a different measure, an impossible number, or a claim the data contradict is not. Checking
+claims against outside sources is not part of this item.
+
 **Context items (FM-*, and any item a context rubric redefines).** Judge them from the rubric's
 level descriptions, using the facts gathered at intake. If a fact is missing (e.g. no time limit
 for FM-3), leave the item out of `judgments.json` and say why.
@@ -130,6 +138,13 @@ python scripts/scorecard.py OUTPUT_DIR [--rubric CONTEXT.md]
 
 Show the user the contents of `OUTPUT_DIR/scorecard.md`. Then briefly offer details on any issue,
 e.g. which slides are affected (`font_size.json` → `findings[].units`). Don't add rewrites.
+`scorecard.py` and `annotate.py` save the results next to the reviewed file, where the user will
+look: `DECK-review.md` (this scorecard) and `DECK-marked.pdf` (path in `marked.json`). Tell the
+user both paths. The marked copy has one page per slide, so page numbers match the deck: numbered
+boxes at each measured issue, notes printed below each marked slide, and "Review notes" by slide at
+the end. They can keep it open beside the deck while fixing it. If the user prefers another
+folder, or the deck's folder can't be written, pass `--dest DIR` to both scripts. To show a page in
+chat, run `annotate.py` with `--png` and show `OUTPUT_DIR/marked/pNNN.png`.
 
 ## Rules
 

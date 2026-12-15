@@ -101,6 +101,17 @@ format would be better. Some examples:
   Three examples, with Format items, are in
   [rubrics/examples/](skill/slide-poster-review/rubrics/examples/): a POGIL-style class session,
   a conference poster, and a course presentation.
+- **Where results go:** next to the reviewed file, as `DECK-review.md` (the scorecard) and
+  `DECK-marked.pdf`. Working files (page images, measurements) stay in `./slide-review/`.
+- **Marked-up copy** (`DECK-marked.pdf`): one page per slide, so page numbers match the deck. Each
+  slide with a measured issue has a numbered box at each place (red Level 1, orange Level 2, amber
+  Level 3), and below the slide, notes in black text listing the numbered places and slide-wide
+  issues such as colors that look alike. "Review notes" at the end repeat the notes slide by
+  slide, each linked to its slide. The notes are printed on the page, so they read the same in
+  every PDF viewer. The boxes are drawn in a PDF layer, "Review marks", which viewers with a
+  layers panel can hide; there are no pop-ups. Small text and low contrast are boxed only where they pull the score down (below the
+  level the deck reaches), so a deck of 24 pt text isn't boxed everywhere. The marks show where,
+  not what to write.
 
 ## How ratings work
 
@@ -262,8 +273,8 @@ changes a rating. Three items are measured and one is judged:
 - **Sentence length** (measured). Each slide is rated by its longest sentence; a bullet without
   end punctuation counts as one sentence. Level 4 is 15 words or fewer, Level 3 is 20, Level 2
   is 30. The deck gets the level that 90% of slides reach.
-- **Acronyms spelled out** (measured). Acronyms that are never spelled out anywhere in the deck,
-  e.g. as "Think-Pair-Share (TPS)". Level 4 is none, Level 3 one or two, Level 2 three to five.
+- **Acronyms spelled out** (measured). Acronyms that are never spelled out, e.g. as
+  "Think-Pair-Share (TPS)", or are spelled out only on a later slide than where they first appear. Level 4 is none, Level 3 one or two, Level 2 three to five.
 - **Language suits the audience** (judged). The agent reads the text for idioms, phrasal verbs,
   jargon, stacked nouns, and culture-specific references, using hints from the measured items.
 
@@ -283,6 +294,9 @@ readability, because misread words would count as rare. Sources are in
   is Level 4, three is Level 3, four is Level 2, more is Level 1.
 - **Titles in a consistent place.** Titles whose position or size differs from other slides with
   the same layout, e.g. a title shrunk to fit.
+- **Bullet text not shrunk.** Slides whose bullet text is more than 20% smaller than the deck's
+  usual size, often autofit squeezing a crowded slide. Larger text isn't counted. Level 4 is none,
+  Level 3 up to 10% of slides with bullets, Level 2 up to 30%, Level 1 more.
 
 Two items are judged by the agent, using counts from the layout check as pointers:
 **cognitive load** (one point per slide, text the audience can glance at rather than read) and
@@ -308,6 +322,9 @@ Judged by the agent from the slide text and page images:
 - **Key ideas are identifiable.** Could a viewer state the 2-5 key ideas from the slides alone? Titles
   that state messages, emphasis, and a summary help; titles that only name topics don't. An abstract
   or learning objectives, if given, tell the agent what the key ideas should be.
+- **Claims match what's shown.** Titles, text, and captions agree with the charts, numbers, and
+  other slides: e.g. not "final exam" when the chart shows unit exams, or a saving that doesn't
+  follow from the figures given. Claims aren't checked against outside sources.
 - **Format items** come from a context rubric, e.g. required slides or parts, citations, and length
   for the time limit. See [The scorecard](#the-scorecard) for how a context rubric is applied.
 

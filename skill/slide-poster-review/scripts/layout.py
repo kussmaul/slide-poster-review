@@ -160,7 +160,8 @@ def collisions(page: dict, fonts: dict, img=None, scale=(1.0, 1.0), order: dict 
     for i in range(len(spans)):
         a, ba = spans[i], boxes[i]
         if ba[0] < -EDGE_TOL_PT or ba[2] > W + EDGE_TOL_PT or ba[1] < -EDGE_TOL_PT or ba[3] > H + EDGE_TOL_PT:
-            out.append({"type": "edge", "text": a["text"].strip()[:50], "role": a.get("role")})
+            out.append({"type": "edge", "text": a["text"].strip()[:50], "role": a.get("role"),
+                        "bbox": [round(v, 1) for v in ba]})
         for j in range(i + 1, len(spans)):
             b, bb = spans[j], boxes[j]
             if (a["block"], a["line"]) == (b["block"], b["line"]):
@@ -168,9 +169,11 @@ def collisions(page: dict, fonts: dict, img=None, scale=(1.0, 1.0), order: dict 
             w = min(ba[2], bb[2]) - max(ba[0], bb[0])
             h = min(ba[3], bb[3]) - max(ba[1], bb[1])
             if w > MIN_OVERLAP_PT and h > MIN_OVERLAP_SHARE * min(ba[3] - ba[1], bb[3] - bb[1]):
-                rec = {"type": "overlap", "text": [a["text"].strip()[:50], b["text"].strip()[:50]],
-                       "roles": [a.get("role"), b.get("role")]}
                 box = (max(ba[0], bb[0]), max(ba[1], bb[1]), min(ba[2], bb[2]), min(ba[3], bb[3]))
+                rec = {"type": "overlap", "text": [a["text"].strip()[:50], b["text"].strip()[:50]],
+                       "roles": [a.get("role"), b.get("role")],
+                       "bbox": [round(min(ba[0], bb[0]), 1), round(min(ba[1], bb[1]), 1),
+                                round(max(ba[2], bb[2]), 1), round(max(ba[3], bb[3]), 1)]}
                 hidden = _covered_by_shape(order, box) or not visible_overlap(img, scale, a, b, box)
                 (covered if hidden else out).append(rec)
     return out, covered
@@ -204,8 +207,9 @@ def overflows(page: dict, fonts: dict, boxes: list[dict]) -> list[dict]:
         if not (bx["filled"] or bx["outlined"]) or bx["autofit"] == "shape":
             continue
         if past > max(OVERFLOW_MIN_PT, OVERFLOW_SHARE * s["size_pt"]) and past > worst.get(k, (0, ""))[0]:
-            worst[k] = (past, s["text"].strip()[:50])
-    return [{"type": "overflow", "text": w[1], "shape": boxes[k]["name"], "by_pt": round(w[0], 1)}
+            worst[k] = (past, s["text"].strip()[:50], ib)
+    return [{"type": "overflow", "text": w[1], "shape": boxes[k]["name"], "by_pt": round(w[0], 1),
+             "bbox": [round(v, 1) for v in w[2]], "shape_bbox": [round(v, 1) for v in boxes[k]["bbox"]]}
             for k, w in sorted(worst.items())]
 
 

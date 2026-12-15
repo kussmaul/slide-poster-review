@@ -174,6 +174,23 @@ def ocr_lines(ocr: dict, page: int) -> list[dict]:
     return out
 
 
+def line_bbox(line: dict) -> list[float] | None:
+    """Page box (pt) around an OCR line's words."""
+    boxes = [w["bbox_pt"] for w in line["words"] if w.get("bbox_pt")]
+    if not boxes:
+        return None
+    return [round(f(b[k] for b in boxes), 1) for k, f in ((0, min), (1, min), (2, max), (3, max))]
+
+
+LOW_KEEP = 40   # spans kept per unit for marked-up pages (annotate.py)
+
+
+def low_spans(recs: list[dict]) -> list[dict]:
+    """Spans below Level 3, with their boxes, for marked-up pages: worst first."""
+    low = sorted((r for r in recs if r["level"] <= 2 and r.get("bbox")), key=lambda r: r["level"])
+    return [{"text": r["text"][:40], "level": r["level"], "bbox": r["bbox"]} for r in low[:LOW_KEEP]]
+
+
 def ocr_notices(ocr: dict, unit: str) -> list[dict]:
     """Notices about text in images: what OCR found, what it couldn't read, or that it didn't run."""
     if not ocr["available"]:
@@ -342,7 +359,7 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                    "cap_em": round(cap_em, 3), "arcmin": round(angle, 2),
                    "effective_arcmin": round(effective, 2), "colored": colored, "color": s["color"],
                    "level": level_for(effective, bounds), "role": s["role"], "reason": s["role_reason"],
-                   "kind": s["kind"]}
+                   "kind": s["kind"], "bbox": [round(v, 1) for v in s["bbox"]]}
             key = p["index"] if kind == "slides" else (p["index"], s["block"])
             groups[key].append(rec)
         for line in ocr_lines(ocr, p["index"]):
@@ -355,7 +372,7 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                    "font": "text in image (OCR)", "cap_em": None, "arcmin": round(angle, 2),
                    "effective_arcmin": round(angle, 2), "colored": False,
                    "level": level_for(angle, bounds), "role": "body", "reason": None,
-                   "kind": "image text", "ocr": True}
+                   "kind": "image text", "ocr": True, "bbox": line_bbox(line)}
             # Posters: one unit per picture (or shape cluster), not per OCR line.
             key = p["index"] if kind == "slides" else (p["index"], f"ocr-{line['region']}")
             groups[key].append(rec)
@@ -367,7 +384,8 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                 rs = [r for r in recs if r["role"] == role]
                 if rs:
                     worst = min(rs, key=lambda r: r["effective_arcmin"])
-                    unit[role] = {"level": worst["level"], "smallest": worst, "spans": len(rs)}
+                    unit[role] = {"level": worst["level"], "smallest": worst, "spans": len(rs),
+                                  "low": low_spans(rs)}
             units.append(unit)
 
     items, findings = {}, []

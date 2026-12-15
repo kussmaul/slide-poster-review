@@ -100,6 +100,15 @@ Separate from the POGIL claude-skills project (review / simulate / split).
   override measured items.
 - Summary scorecard: section scores (4 levels, weighted), overall score, then a ranked issue list.
 - Issues: ≤1 line, confidence, sample slides/sections ("FS-1: 14 slides below L3, e.g. 4, 9, 12").
+- Results next to the reviewed file (D16): DECK-review.md and DECK-marked.pdf; working files stay
+  in ./slide-review/. Move to a reviews/ folder if there are ever more than 2 result files.
+- Marked-up copy (annotate.py, D14, D17): one PDF page per slide (page numbers match), marked
+  slides get numbered boxes drawn in an optional-content layer "Review marks" (not annotations:
+  viewer pop-ups were unreadable) and a notes strip printed below the slide
+  (black on white, ~14 pt at 540 pt; pop-ups were unreadable in some viewers); "Review notes"
+  pages at the end with links; works for every input. Comments in a .pptx copy deferred until there is demand. Measures record span
+  boxes for this. FS/CT spans are boxed only below the level the deck reaches (or at Level 1), else
+  a deck of 24 pt text would be boxed everywhere at 8H.
 - No rewrites or specific suggested edits (users may accept them blindly).
 
 ## Structure
@@ -113,7 +122,7 @@ skill/slide-poster-review/     ← the shipped skill (folder name = `name` in SK
   references/       WCAG, 8H, ADA, CEFR notes + links
   assets/cefr/      CEFR-J and Octanove word lists (with attribution)
   scripts/          render, extract_text, ocr, font_size, contrast, color, readability, layout,
-                    accessibility, scorecard
+                    accessibility, annotate, scorecard
 tests/  test-inputs/ (local, gitignored)  DESIGN.md  QUEUE.md  requirements-dev.txt
 ```
 

@@ -31,8 +31,8 @@ from FM-1 below.
 - weight: 2
 - source: Academic integrity guidance; assignment
 - Level 4: Every figure, table, quotation, and data point from another source is cited on the slide where it appears, and the references slide lists them all.
-- Level 3: Sources are in the references, but a few slides use material without a citation on the slide.
-- Level 2: Several images, quotations, or data have no citation anywhere.
+- Level 3: Every source is in the references, but a few slides use material without a citation on the slide.
+- Level 2: Some images, quotations, or data are cited nowhere (neither on the slide nor in the references).
 - Level 1: Sources are not cited.
 
 ### FM-3 Length fits the time

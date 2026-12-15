@@ -11,6 +11,7 @@ Reads from OUTPUT_DIR:
     readability.json   (readability.py) measured items RD-1, RD-2, RD-3
     layout.json        (layout.py)      measured items LY-1 to LY-5
     accessibility.json (accessibility.py) measured items AC-1 to AC-3
+    marked.json        (annotate.py)    marked-up PDF copy, if made (mentioned at the end)
     judgments.json     (the agent)      judged items, see below
 Rubric: rubrics/default.md, then each --rubric file in order. A later file overrides fields of an
 item with the same ID, adds new items, and overrides section weights by name. Weight 0 leaves an
@@ -22,7 +23,8 @@ judgments.json:
                 "headline": "one sentence", "details": "optional second line",
                 "pages": [4, 9, 12]}]}
 
-Writes OUTPUT_DIR/scorecard.md (for people) and scorecard.json.
+Writes OUTPUT_DIR/scorecard.md (for people) and scorecard.json, and copies the .md next to the
+reviewed file as DECK-review.md (--dest to change).
 Scores: an item has a level 1-4. A section's score is the weighted average of its assessed items'
 levels; the overall score is the weighted average of assessed sections. Issues are ranked by
 section weight x item's share of its section x (4 - level), then by how many slides are affected.
@@ -279,7 +281,8 @@ def render_markdown(src_name: str, context: str, sc: dict, notices: list, judgme
     return "\n".join(L)
 
 
-def build(out_dir: Path, extra_rubrics: list[Path] = ()) -> Path:
+def build(out_dir: Path, extra_rubrics: list[Path] = (), dest: Path | None = None) -> Path:
+    """Write OUTPUT_DIR/scorecard.md and .json; with `dest`, also copy the .md there as DECK-review.md."""
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     sections, items = load_rubric(extra_rubrics)
     results, problems, judgments = collect_results(out_dir, items)
@@ -292,10 +295,21 @@ def build(out_dir: Path, extra_rubrics: list[Path] = ()) -> Path:
     rd = _read(out_dir / "readability.json")
     names = [rubric_title(Path(r)) for r in extra_rubrics]
     md = render_markdown(src_name, _context_line(manifest, fs, rd), sc, notices, judgments, problems, names)
+    marked = _read(out_dir / "marked.json")
+    if marked and marked["pages"]:
+        n = len(marked["pages"])
+        word = "slides" if manifest.get("kind_guess", "slides") == "slides" else "pages"
+        tail = "_This review reports issues only"
+        md = md.replace(tail, f"**Marked-up copy:** `{marked['pdf']}` has a numbered box at each measured "
+                              f"issue on {n} {word}, with notes printed below each one and a summary at the "
+                              "end. Page numbers match the deck.\n\n" + tail, 1)
     (out_dir / "scorecard.md").write_text(md, encoding="utf-8")
     (out_dir / "scorecard.json").write_text(json.dumps(
         {"source": manifest["source"], "context_rubrics": names, **sc, "notices": notices, "problems": problems,
          "key_ideas": (judgments or {}).get("key_ideas")}, indent=2, ensure_ascii=False), encoding="utf-8")
+    if dest:
+        Path(dest).mkdir(parents=True, exist_ok=True)
+        (Path(dest) / f"{Path(manifest['source']).stem}-review.md").write_text(md, encoding="utf-8")
     return out_dir / "scorecard.md"
 
 
@@ -304,11 +318,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("out_dir", type=Path)
     ap.add_argument("--rubric", type=Path, action="append", default=[],
                     help="context rubric that overrides the default (repeatable)")
+    ap.add_argument("--dest", type=Path, help="folder for DECK-review.md (default: next to the reviewed file)")
     a = ap.parse_args(argv)
     if not (a.out_dir / "manifest.json").exists():
         print(f"error: no manifest.json in {a.out_dir}; run render.py first", file=sys.stderr)
         return 2
-    print(build(a.out_dir, a.rubric).read_text(encoding="utf-8"))
+    manifest = json.loads((a.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    print(build(a.out_dir, a.rubric, a.dest or Path(manifest["source"]).parent).read_text(encoding="utf-8"))
     return 0
 
 

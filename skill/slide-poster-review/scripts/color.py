@@ -342,7 +342,7 @@ def emphasis_spans(spans: list[dict], rules: list, links: list) -> list[dict]:
             level = 3 if lum_ratio >= 3 else 1 if sims else 2
             out.append({"text": s["text"].strip()[:60], "color": s["color"], "line_color": main,
                         "lightness_ratio": round(lum_ratio, 2), "types": sims, "link": is_link,
-                        "level": level})
+                        "level": level, "bbox": [round(v, 1) for v in s["bbox"]]})
     return out
 
 

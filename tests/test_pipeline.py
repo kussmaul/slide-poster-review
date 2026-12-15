@@ -17,6 +17,7 @@ import ocr  # noqa: E402
 import readability  # noqa: E402
 import layout  # noqa: E402
 import accessibility  # noqa: E402
+import annotate  # noqa: E402
 import scorecard  # noqa: E402
 import render  # noqa: E402
 
@@ -658,6 +659,7 @@ def generated(tmp_path_factory):
         readability.measure(d)
         layout.measure(d)
         accessibility.measure(d)
+        annotate.annotate(d)
         out[name] = (d, exp)
     return out
 
@@ -704,6 +706,47 @@ def test_color_views_and_scorecard(generated):
     names = {i["name"] for i in sc["issues"]}
     assert {"Colors distinguishable with color-vision deficiency", "Emphasis not by color alone"} <= names
     assert "Meaning doesn't depend on color alone" in {i["name"] for i in sc["not_assessed_items"]}
+
+
+def test_marked_copy(generated, tmp_path):
+    """Marked-up PDF: page numbers match the deck; boxes as annotations; notes printed below each
+    marked slide (readable in any viewer); review notes at the end, linked to their slides."""
+    import pymupdf
+    d, exp = generated["flaws-structure.pptx"]
+    annotate.annotate(d, dest=tmp_path)
+    marked = load(d, "marked.json")
+    assert marked["pdf"] == "flaws-structure-marked.pdf" and Path(marked["path"]).parent == tmp_path
+    by_page = {p["page"]: p for p in marked["pages"]}
+    assert 11 not in by_page  # hidden slide
+    assert "LY-1" in by_page[7]["items"] and by_page[7]["boxes"] >= 1  # colliding text is boxed
+    assert "LY-2" in by_page[9]["items"]  # title smaller than body: a slide-wide note
+    assert "AC-1" in by_page[3]["items"]  # picture without alt text
+    assert 2 not in by_page  # the control slide has nothing to mark
+    boxes, _ = annotate.collect(d)
+    assert next(b for b in boxes[7] if b["id"] == "LY-1")["bbox"][1] > 400  # near the bottom of 540 pt
+    src = pymupdf.open(d / "source.pdf")
+    doc = pymupdf.open(tmp_path / marked["pdf"])
+    n = src.page_count
+    assert doc.page_count > n  # review notes appended after the slides
+    page7 = doc[6]  # keep the page alive while its annotations are read
+    assert page7.rect.height > src[6].rect.height  # notes strip below the slide
+    text7 = page7.get_text()
+    assert "Review notes for slide 7" in text7 and "1. " in text7 and "LY-1" in text7  # printed, not pop-up
+    assert not list(page7.annots())  # boxes are page content in a layer: no annotation pop-ups
+    assert [doc.get_ocgs()[x]["name"] for x in doc.get_ocgs()] == ["Review marks"]
+    assert len(page7.get_drawings()) > len(src[6].get_drawings())  # the boxes
+    page2 = doc[1]
+    assert page2.rect == src[1].rect and len(page2.get_drawings()) == len(src[1].get_drawings())  # untouched
+    notes = "".join(doc[k].get_text() for k in range(n, doc.page_count))
+    assert notes.startswith("Review notes: flaws-structure.pptx") and "Slide 7" in notes
+    links = [l for k in range(n, doc.page_count) for l in doc[k].get_links()]
+    assert {l["page"] for l in links} == {p - 1 for p in by_page}  # each heading links to its slide
+    sc = scorecard.build(d, dest=tmp_path).read_text(encoding="utf-8")
+    assert "**Marked-up copy:** `flaws-structure-marked.pdf`" in sc
+    assert (tmp_path / "flaws-structure-review.md").read_text(encoding="utf-8") == sc
+    # color: confusable pairs go in the slide-wide notes, with the series names
+    _, low_notes = annotate.collect(generated["judged-low.pptx"][0])
+    assert any(n["id"] == "CO-1" and "Sec 01" in n["text"] for n in low_notes[5])
 
 
 def test_chart_hints_for_data_graphics(generated):

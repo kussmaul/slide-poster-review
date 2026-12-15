@@ -721,7 +721,7 @@ def make_judged_clear(out: Path, tmp: Path) -> dict:
     save(prs, out / "judged-clear.pptx")
     return {"deck": "judged-clear.pptx", "kind": "slides", "hidden": [], "expect": [],
             "intake": {"rubric": COURSE_RUBRIC, "time_limit_minutes": 10},  # FM-3: 6 content slides
-            "judged": {k: [3, 4] for k in ("CN-1", "CL-1", "DG-1", "CO-3", "RD-4", "FM-1", "FM-2", "FM-3")},
+            "judged": {k: [3, 4] for k in ("CN-1", "CN-2", "CL-1", "DG-1", "CO-3", "RD-4", "FM-1", "FM-2", "FM-3")},
             "key_ideas": [["score", "quiz"],
                           ["2-minute", "two-minute", "minutes", "cheap", "cost", "low-cost"],
                           ["talked most", "talked more", "gained more", "turns", "more talk", "talking more", "talk more"]]}
@@ -750,7 +750,8 @@ def make_judged_poor(out: Path, tmp: Path) -> dict:
     s = _titled_layout(prs, "Results")
     _scores_chart(s, ["#c05040", "#609040"], three_d=True, axis_min=55, labels=False, axis_titles=False)
     s = _titled_layout(prs, "Results (cont.)")
-    text(s, 0.8, 1.7, 11.7, 1.0, ["Red sections went up; green ones are the rest."], size=28)
+    text(s, 0.8, 1.7, 11.7, 1.0, ["Red sections went up; green ones are the rest.",  # CN-2: the chart
+                                  "Overall, scores fell in most sections."], size=28)  # rose everywhere
     for i, c in enumerate(["#c05040", "#609040", "#c05040", "#609040", "#609040", "#c05040"]):
         b = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.8 + 2 * i), Inches(3.2), Inches(1.7), Inches(1.7))
         b.fill.solid()
@@ -763,7 +764,7 @@ def make_judged_poor(out: Path, tmp: Path) -> dict:
     save(prs, out / "judged-poor.pptx")
     return {"deck": "judged-poor.pptx", "kind": "slides", "hidden": [], "expect": [],
             "intake": {"rubric": COURSE_RUBRIC, "time_limit_minutes": 2},
-            "judged": {k: [1, 2] for k in ("CN-1", "CL-1", "DG-1", "CO-3", "RD-4", "FM-1", "FM-2", "FM-3")}}
+            "judged": {k: [1, 2] for k in ("CN-1", "CN-2", "CL-1", "DG-1", "CO-3", "RD-4", "FM-1", "FM-2", "FM-3")}}
 
 
 def make_judged_middle(out: Path, tmp: Path) -> dict:
@@ -778,7 +779,7 @@ def make_judged_middle(out: Path, tmp: Path) -> dict:
         "We wanted to see if it pans out in intro biology"], body_size=32)
     _titled_layout(prs, "Method", [
         "Two sections of intro biology (n = 180)", "One section took a 5-question quiz each week",
-        "The other section did the same homework, without quizzes", "Both took the same final exam"],
+        "The other section did the same homework, without quizzes", "Both took the same final exam"],  # CN-2: the results show unit exams
         body_size=28)
     s = _titled_layout(prs, "Results")
     data = CategoryChartData()  # DG-1 / CO-3: legend only, no axis titles, units, or labels
@@ -821,7 +822,7 @@ def make_judged_middle(out: Path, tmp: Path) -> dict:
     save(prs, out / "judged-middle.pptx")
     return {"deck": "judged-middle.pptx", "kind": "slides", "hidden": [], "expect": [],
             "intake": {"rubric": COURSE_RUBRIC},
-            "judged": {k: [2, 3] for k in ("CN-1", "CL-1", "DG-1", "CO-3", "RD-4", "FM-1", "FM-2")},
+            "judged": {k: [2, 3] for k in ("CN-1", "CN-2", "CL-1", "DG-1", "CO-3", "RD-4", "FM-1", "FM-2")},
             "omit": ["FM-3"],
             "key_ideas": [["higher", "scored", "scores", "better"],
                           ["10 minutes", "ten minutes", "little time", "cheap", "low cost", "low-cost"]]}
@@ -881,7 +882,8 @@ def make_judged_low(out: Path, tmp: Path) -> dict:
         "Several mentioned the parking situation", "Two asked for more office hours"], body_size=22)
     _titled_layout(prs, "Cost", [
         "$35 per student per term", "Paper grading: about 10 TA hours per week",
-        "Online: about 2 TA hours per week", "Similar savings at other campuses (Lee, 2024)"], body_size=28)
+        "Online: about 2 TA hours per week", "Saves about 12 TA hours per week",  # CN-2: 10 - 2 = 8
+        "Similar savings at other campuses (Lee, 2024)"], body_size=28)
     _titled_layout(prs, "Issues", [
         "SSO outage in week 3 locked students out for a day", "Some items had answer-format gotchas",
         "Gradebook sync double-counted one assignment", "Students on the waitlist had no access at first",
@@ -896,7 +898,7 @@ def make_judged_low(out: Path, tmp: Path) -> dict:
     save(prs, out / "judged-low.pptx")
     return {"deck": "judged-low.pptx", "kind": "slides", "hidden": [], "expect": [],
             "intake": {"rubric": COURSE_RUBRIC, "time_limit_minutes": 5},
-            "judged": {k: [2, 2] for k in ("CN-1", "CL-1", "DG-1", "CO-3", "RD-4", "FM-1", "FM-2", "FM-3")},
+            "judged": {k: [2, 2] for k in ("CN-1", "CN-2", "CL-1", "DG-1", "CO-3", "RD-4", "FM-1", "FM-2", "FM-3")},
             "key_ideas": [["completion", "completed", "turned in", "hand in", "more homework"],
                           ["TA", "grading", "hours"],
                           ["preferred", "72%"]]}

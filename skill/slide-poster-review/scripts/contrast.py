@@ -224,7 +224,7 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
             rec = {"text": s["text"].strip()[:80], "ratio": round(r["ratio"], 4), "fg": r["fg"],
                    "bg": r["bg"], "complex_bg": r["complex_bg"], "large": large,
                    "level": level_for(r["ratio"], large), "role": s["role"], "kind": s["kind"],
-                   "reason": s["role_reason"]}
+                   "reason": s["role_reason"], "bbox": [round(v, 1) for v in s["bbox"]]}
             groups[p["index"] if kind == "slides" else (p["index"], s["block"])].append(rec)
         for line in fs.ocr_lines(ocr, p["index"]):
             ratios, last = [], None
@@ -248,7 +248,8 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
             large = angle >= LARGE_ARCMIN
             rec = {"text": line["text"][:80], "ratio": round(ratio, 4), "fg": last["fg"], "bg": last["bg"],
                    "complex_bg": last["complex_bg"], "large": large, "level": level_for(ratio, large),
-                   "role": "body", "kind": "image text", "reason": None, "ocr": True}
+                   "role": "body", "kind": "image text", "reason": None, "ocr": True,
+                   "bbox": fs.line_bbox(line)}
             groups[p["index"] if kind == "slides" else (p["index"], f"ocr-{line['region']}")].append(rec)
         for key, recs in groups.items():
             unit = {"page": p["index"], "hidden": mp["hidden"]}
@@ -258,7 +259,8 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                 rs = [r for r in recs if r["role"] == role]
                 if rs:
                     worst = min(rs, key=lambda r: (r["level"], r["ratio"]))
-                    unit[role] = {"level": worst["level"], "worst": worst, "spans": len(rs)}
+                    unit[role] = {"level": worst["level"], "worst": worst, "spans": len(rs),
+                                  "low": fs.low_spans(rs)}
             units.append(unit)
 
     items, findings = {}, []

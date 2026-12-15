@@ -96,7 +96,8 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
             status = alt_status(sh)
             if status == "missing" and group_alt.get(sh.get("group")) in ("ok", "auto"):
                 status = group_alt[sh["group"]]
-            images.append({"page": s["index"], "name": sh["name"], "type": sh["type"], "status": status})
+            images.append({"page": s["index"], "name": sh["name"], "type": sh["type"], "status": status,
+                           "bbox": sh.get("bbox")})
     if images:
         missing = [x for x in images if x["status"] == "missing"]
         auto = [x for x in images if x["status"] == "auto"]
