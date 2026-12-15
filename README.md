@@ -1,39 +1,35 @@
 # slide-poster-review
 
-An [Agent Skill](https://agentskills.io) that reviews slide decks and posters. It measures text
-size, contrast, color use, readability, layout, and accessibility, judges content and format
-against a rubric, and gives you a scorecard and a marked-up copy of your file. It reports issues;
-it never rewrites your content.
+An [Agent Skill](https://agentskills.io) that reviews slide decks and posters. It measures text size, contrast, color use, readability, layout, and accessibility, judges content and format against a rubric, and gives you a scorecard and a marked-up copy of your file. It reports issues; it never rewrites your content.
 
-**Status:** early version, used and tested by its author. How each item is rated is in
-[docs/ratings.md](docs/ratings.md).
+**Status:** early version, used and tested by its author. How each item is rated is in [docs/ratings.md](docs/ratings.md).
 
 ## Contents
 
-- [What you get](#what-you-get)
-- [Before you start](#before-you-start)
-- [Install](#install)
-- [Run a review](#run-a-review)
-- [What you can give it](#what-you-can-give-it)
-- [Learn more](#learn-more)
+- [slide-poster-review](#slide-poster-review)
+  - [Contents](#contents)
+  - [What you get](#what-you-get)
+  - [Before you start](#before-you-start)
+  - [Install](#install)
+  - [Run a review](#run-a-review)
+  - [What you can give it](#what-you-can-give-it)
+  - [Learn more](#learn-more)
 
 ## What you get
 
 Two files, saved next to the file you reviewed:
 
-- **`DECK-review.md`, the scorecard.** A table of scores from 1 to 4 (4 is best) for each section
-  and item, then the issues, worst first, each with the slides it affects. An excerpt:
+- **`DECK-review.md`, the scorecard.** A table of scores from 1 to 4 (4 is best) for each section and item, then the issues, worst first, each with the slides it affects. An excerpt:
 
-  | Section and item | Score (1–4) |
-  |---|---|
-  | **Overall** | **2.8** |
-  | **Text size** | **2.0** |
-  | &emsp;Body text size | 2 |
-  | **Content** (judged) | **2.8** |
-  | &emsp;Claims match what's shown | 2 |
+  | Section and item                | Score (1–4) |
+  |---------------------------------|-------------|
+  | **Overall**                     | **2.8**     |
+  | **Text size**                   | **2.0**     |
+  | &emsp;Body text size            | 2           |
+  | **Content** (judged)            | **2.8**     |
+  | &emsp;Claims match what's shown | 2           |
 
-  > 1. **Alt text for graphics** (1 of 4, high confidence): 1 of 1 pictures, charts, or other
-  >    graphics have no alt text.
+  > 1. **Alt text for graphics** (1 of 4, high confidence): 1 of 1 pictures, charts, or other graphics have no alt text.
 
 - **`DECK-marked.pdf`, a marked-up copy.**
   - One page per slide, so page numbers match your deck.
@@ -53,8 +49,7 @@ For a file with several posters, each poster gets its own pair of files in a `re
 
 The computer that runs the review needs:
 - **Python 3.10 or later.**
-- **PowerPoint (Windows) or LibreOffice** to review .pptx files. Without either, export a PDF and
-  review that.
+- **PowerPoint (Windows) or LibreOffice** to review .pptx files. Without either, export a PDF and review that.
 - **Windows** to read text inside pictures (OCR). Elsewhere that step is skipped with a note.
 
 In a cloud sandbox, such as the Claude apps, this may mean PDF input only and no OCR.
@@ -83,11 +78,11 @@ In a cloud sandbox, such as the Claude apps, this may mean PDF input only and no
    time a script needs them, into the Python it runs. To install them yourself, use that same
    Python, e.g. for Claude Code's folder:
 
-   | Shell | Command |
-   |---|---|
-   | Windows, cmd | `py -m pip install -r "%USERPROFILE%\.claude\skills\slide-poster-review\requirements.txt"` |
-   | Windows, PowerShell | `py -m pip install -r "$HOME\.claude\skills\slide-poster-review\requirements.txt"` |
-   | macOS, Linux | `python3 -m pip install -r ~/.claude/skills/slide-poster-review/requirements.txt` |
+   | Shell                | Command                                                                                    |
+   |----------------------|--------------------------------------------------------------------------------------------|
+   | Windows, cmd         | `py -m pip install -r "%USERPROFILE%\.claude\skills\slide-poster-review\requirements.txt"` |
+   | Windows, PowerShell  | `py -m pip install -r         "$HOME\.claude\skills\slide-poster-review\requirements.txt"` |
+   | macOS, Linux         | `python3 -m pip install -r         ~/.claude/skills/slide-poster-review/requirements.txt`  |
 
    A virtual environment works too, if your agent runs Python from it.
 4. **Start a new session** of your agent, so it finds the new skill.
