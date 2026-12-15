@@ -544,7 +544,8 @@ def make_4x3(out: Path, tmp: Path) -> dict:
     def footer(s, n):
         text(s, 0.5, 6.85, 6, 0.5, ["Generated test deck, 4:3 slides"], size=20)
         text(s, 8.8, 6.85, 0.8, 0.5, [str(n)], size=20)
-        e(n, "font_size", "supporting", 2, "20 pt footer and slide number")
+        if n == 1:  # repeated footers are scored once, as units on their first slide (D19)
+            e(n, "font_size", "supporting", 2, "20 pt footer and slide number, counted once for the deck")
 
     def head(s, title):
         text(s, 0.5, 0.4, 9, 1.2, [title], size=44)
@@ -561,7 +562,7 @@ def make_4x3(out: Path, tmp: Path) -> dict:
     footer(s, 2)
     e(2, "font_size", "body", 4, "40 pt: the same level as on 16:9 slides of the same height")
     e(2, "contrast", "body", 4)
-    e(2, "contrast", "supporting", 4, "black footer")
+    e(1, "contrast", "supporting", 4, "black footer (counted once, on its first slide)")
     e(2, "layout", "LY-1", 4, "the footer doesn't collide")
 
     for page, size, level in ((3, 32, 3), (4, 22, 2), (5, 14, 1)):

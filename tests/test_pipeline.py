@@ -264,11 +264,27 @@ def ael_pptx(tmp_path_factory):
 
 def test_footers_are_supporting_and_hidden_not_scored(ael_pptx):
     r = load(ael_pptx, "font_size.json")
-    assert r["items"]["FS-2"]["units"] == 81  # 98 slides - 17 hidden, all with the footer
+    foot = [u for u in r["units"] if "footer" in u]  # D19: each repeated footer is one unit
+    names = {u["footer"]: len(u["pages"]) for u in foot}
+    assert names['"Clif Kussmaul"'] == 81 and names['"Active & Engaged Learning"'] == 81  # 98 - 17 hidden
+    assert names["slide numbers"] < 81  # slide numbers are a separate repeated footer
+    assert all(u["page"] == min(u["pages"]) for u in foot)
     fs2 = next(f for f in r["findings"] if f["id"] == "FS-2")
-    assert "footers (81 slides)" in fs2["details"]
+    assert "\"Clif Kussmaul\" (on 81 slides)" in fs2["details"] and "counted once" in fs2["details"]
     body_smallest = [u["body"]["smallest"]["text"] for u in r["units"] if "body" in u]
     assert "Clif Kussmaul" not in body_smallest
+
+
+def test_image_credits_are_not_scored(genai_pair):
+    """D18: image credits and source links are noted once, not scored for size or contrast."""
+    d = genai_pair["pptx"]
+    r = load(font_size.measure(d).parent, "font_size.json")
+    scored = [u[role]["smallest"]["text"] for u in r["units"] for role in ("body", "supporting") if role in u]
+    assert not any(t.startswith("https://commons.wikimedia.org") for t in scored)
+    note = next(n for n in r["notices"] if n["code"] == "FS-CREDITS")
+    assert "weren't scored" in note["message"]
+    assert font_size.CREDIT.search("Photo by A. Person on Unsplash") and font_size.CREDIT.search("CC BY-SA 4.0")
+    assert not font_size.CREDIT.search("Smith et al. (2019) found") and not font_size.CREDIT.search("See www.x.org for more")
 
 
 def test_invisible_text_is_not_scored(genai_pair):
@@ -424,13 +440,13 @@ def test_poster_low_contrast_found(posters_out):
 
 def test_link_contrast_exact(ael_pptx):
     r = load(contrast.measure(ael_pptx).parent, "contrast.json")
-    links = [u["supporting"]["worst"] for u in r["units"]
-             if "supporting" in u and u["supporting"]["worst"]["fg"] == "#0097a7"]
-    assert links and all(w["ratio"] == pytest.approx(3.509, abs=0.01) for w in links)
-    assert all(w["reason"] == "citation" and w["level"] == 2 for w in links)
-    # Slide 19: body text overflows into the footer, so the footer is "over other text".
-    s19 = next(u for u in r["units"] if u["page"] == 19)["supporting"]["worst"]
-    assert s19["complex_bg"] and s19["level"] == 1
+    # Teal source links (#0097a7, 3.5:1) on the reference slides are source links (D18): not scored.
+    worst = [u[role]["worst"] for u in r["units"] for role in ("body", "supporting") if role in u]
+    assert not any(w["fg"] == "#0097a7" and w["text"].startswith("http") for w in worst)
+    # Slide 19: body text overflows into the footer. That is a collision (LY-1); the footer itself,
+    # scored once by its typical slide (D19), is black on white.
+    name = next(u for u in r["units"] if u.get("footer") == '"Clif Kussmaul"')
+    assert 19 in name["pages"] and name["supporting"]["level"] == 4
     md = scorecard.build(ael_pptx).read_text(encoding="utf-8")
     assert "| **Contrast** |" in md and "| &emsp;Body text contrast | 3 |" in md
 

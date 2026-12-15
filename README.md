@@ -170,7 +170,13 @@ viewers with weaker eyesight works for everyone.
 
 **Body vs. supporting text.**
 - **Supporting text** is rated separately, so it doesn't drag down the body score. This means
-  footers and slide numbers, citations and URLs, and superscripts.
+  footers and slide numbers, citations, and superscripts.
+- **Repeated footers** (the same text in the same band on many slides, and slide numbers) are one
+  design choice, so each counts once for the deck, rated by its typical slide, and is marked only
+  on its first slide. Text running over a footer on one slide is a collision (Layout).
+- **Image credits and source links** (a line that is only a URL, "Photo by …", "Image: …",
+  "CC BY", Wikimedia, ©) are for attribution in the file, not for reading when projected. They
+  aren't scored; a note says how many are small.
 - **Body text** is everything else.
 
 **Findings** say what kind of text is small and where, for example:

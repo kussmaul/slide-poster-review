@@ -48,6 +48,11 @@ EDGE_TOP, EDGE_BOTTOM = 0.10, 0.88  # page-height fractions for header / footer 
 REPEAT_SHARE = 0.25      # a footer text repeats on at least this share of slides (min 3)
 COLOR_FACTOR = 21 / 16   # MIL-STD-1472F: colored characters 21' minimum vs 16'
 COLOR_CHROMA = 20        # CIELAB chroma above this counts as colored text
+# Image credits and source links (D18): for attribution in the file, not for reading when
+# projected, so not scored for size or contrast; counted in a notice instead.
+CREDIT = re.compile(r"^\s*(https?://|www\.)\S+\s*$|\b(image|photo|picture|icon|clip ?art)s?\s*(credit|source|by|from)?\s*:"
+                    r"|\b(photo|image|picture) by\b|\bcredit:|\bcc[ -]?by\b|creative commons|wikimedia|unsplash"
+                    r"|pixabay|flickr|shutterstock|getty ?images|©", re.I)
 CITATION = re.compile(r"https?://|www\.|doi:|\b(source|image|photo|credit)s?:|\bet al\.|\((19|20)\d\d[a-z]?\)",
                       re.IGNORECASE)
 
@@ -113,7 +118,8 @@ def _norm_text(t: str) -> str:
 
 
 def assign_roles(pages: list[dict], kind: str) -> None:
-    """Add 'role' ('body' or 'supporting') and 'role_reason' to every span."""
+    """Add 'role' ('body', 'supporting', or 'credit') and 'role_reason' to every span. Credits
+    (image credits, source links) are not scored; footers are scored once per deck (D19)."""
     n = len(pages)
     repeats: Counter = Counter()
     if kind == "slides" and n >= 3:
@@ -129,14 +135,16 @@ def assign_roles(pages: list[dict], kind: str) -> None:
             text = s["text"].strip()
             in_band = s["bbox"][1] >= EDGE_BOTTOM * H or s["bbox"][3] <= EDGE_TOP * H
             reason = None
-            if s.get("superscript"):
+            if CREDIT.search(text):
+                reason = "credit"
+            elif s.get("superscript"):
                 reason = "superscript"
             elif kind == "slides" and in_band and (re.fullmatch(r"\d{1,3}", text)
                                                    or repeats[_norm_text(text)] >= min_repeat):
                 reason = "footer"
             elif CITATION.search(text):
                 reason = "citation"
-            s["role"] = "supporting" if reason else "body"
+            s["role"] = "credit" if reason == "credit" else "supporting" if reason else "body"
             s["role_reason"] = reason
 
 
@@ -145,6 +153,38 @@ KIND_PLURAL = {"title": "titles", "bullet": "bullets", "sub-bullet": "sub-bullet
                "chart/table": "chart/table text", "label": "short labels", "text": "other text"}
 LABEL_WORDS = 5  # a block this short is a label (table cell, diagram or chart label)
 KIND_PLURAL["image text"] = "text in images or shapes"
+
+
+def footer_key(text: str) -> str:
+    """Repeated footer texts and slide numbers share a key (digits ignored)."""
+    return re.sub(r"\d+", "#", _norm_text(text))
+
+
+def footer_units(footers: dict, rec_key: str, level_key) -> list[dict]:
+    """One unit per repeated footer (D19): {page: first page, footer, pages, supporting: {...}},
+    rated by the footer's typical (median) slide.
+    `footers`: key -> [(page, rec)], shown pages only. `rec_key`: 'smallest' or 'worst'."""
+    out = []
+    for key, items in footers.items():
+        pages = sorted({pg for pg, _ in items})
+        recs = sorted((r for _, r in items), key=level_key)
+        # Rated by its typical slide (median), not the worst: a slide where other text runs over
+        # the footer is a collision (LY-1), not a property of the footer.
+        worst = recs[len(recs) // 2]
+        first = [r for pg, r in items if pg == pages[0]]
+        name = "slide numbers" if key.strip("# ") == "" else f"\"{worst['text'][:40]}\""
+        out.append({"page": pages[0], "hidden": False, "footer": name, "pages": pages,
+                    "supporting": {"level": worst["level"], rec_key: worst, "spans": len(recs),
+                                   "low": low_spans(first)}})
+    return out
+
+
+def footer_sentence(us: list[dict], problem: str) -> str:
+    """'The footer "X" (on 80 slides) is <problem>.' for repeated-footer units."""
+    if not us:
+        return ""
+    parts = [f"{u['footer']} (on {len(u['pages'])} slides)" for u in us]
+    return f" Repeated footer text {problem}: {', '.join(parts)}; counted once for the deck."
 
 
 def load_ocr(out_dir: Path) -> dict:
@@ -328,6 +368,8 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
     assign_kinds(text["pages"], text.get("pptx"))
     substituted = manifest.get("fonts", {}).get("substituted") or []
     default_cap_spans = 0
+    credits: list = []                  # (page, rec): image credits and source links, not scored
+    footers: dict = defaultdict(list)   # footer key -> [(page, rec)], scored once (D19)
     tiny: list[tuple] = []  # (page, text, size): too small to see at all
 
     ocr = load_ocr(out_dir)
@@ -360,6 +402,13 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                    "effective_arcmin": round(effective, 2), "colored": colored, "color": s["color"],
                    "level": level_for(effective, bounds), "role": s["role"], "reason": s["role_reason"],
                    "kind": s["kind"], "bbox": [round(v, 1) for v in s["bbox"]]}
+            if s["role"] == "credit":
+                credits.append((p["index"], rec))
+                continue
+            if kind == "slides" and s["role_reason"] == "footer":
+                if not hidden.get(p["index"], False):
+                    footers[footer_key(s["text"])].append((p["index"], rec))
+                continue
             key = p["index"] if kind == "slides" else (p["index"], s["block"])
             groups[key].append(rec)
         for line in ocr_lines(ocr, p["index"]):
@@ -387,6 +436,8 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                     unit[role] = {"level": worst["level"], "smallest": worst, "spans": len(rs),
                                   "low": low_spans(rs)}
             units.append(unit)
+    units += footer_units(footers, "smallest", lambda r: r["effective_arcmin"])
+    units.sort(key=lambda u: u["page"])
 
     items, findings = {}, []
     unit_word = ("slide", "slides") if kind == "slides" else ("text block", "text blocks")
@@ -409,6 +460,18 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
         items[item_id] = {"role": role, "level": item_level, "units": len(scored),
                           "level_counts": {f"L{k}": counts.get(k, 0) for k in (1, 2, 3, 4)},
                           "confidence": confidence}
+        low_foot = [u for u in low if "footer" in u]
+        low = [u for u in low if "footer" not in u]
+        if low_foot and not low:
+            worst = min((u[role]["smallest"] for u in low_foot), key=lambda r: r["effective_arcmin"])
+            headline = (f"Repeated footer text is smaller than comfortable reading size (about {comfy_pt:.0f} pt "
+                        "in this deck).")
+            details = (f"Smallest: {worst['size_pt']:g} pt {worst['font']}." +
+                       footer_sentence(low_foot, "is small"))
+            findings.append({"id": item_id, "level": min(u[role]["level"] for u in low_foot), "count": 1,
+                             "confidence": confidence, "headline": headline, "details": details,
+                             "summary": f"{item_id}: {headline} {details}",
+                             "units": [u["page"] for u in low_foot]})
         if low:
             low.sort(key=lambda u: u[role]["smallest"]["effective_arcmin"])
             worst = low[0][role]["smallest"]
@@ -436,6 +499,7 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                             if worst.get("colored") else "")
             details = (f"Smallest text is in {what}. For example: {examples}. Smallest: "
                        f"{size} ({worst['arcmin']:.1f}′{colored_note}, \"{worst['text'][:40]}\").")
+            details += footer_sentence(low_foot, "is small too")
             n_colored = sum(1 for u in low if u[role]["smallest"].get("colored"))
             if n_colored:
                 details += (f" On {n_colored} of these, the smallest text is colored, which needs to be "
@@ -444,7 +508,8 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                 "id": item_id, "level": min(u[role]["level"] for u in low), "count": n_low,
                 "confidence": confidence, "headline": headline, "details": details,
                 "summary": f"{item_id}: {headline} {details}",
-                "units": [u["page"] if kind == "slides" else [u["page"], u["block"]] for u in low],
+                "units": [u["page"] if kind == "slides" else [u["page"], u["block"]] for u in low]
+                         + [u["page"] for u in low_foot],
             })
     findings.sort(key=lambda f: (f["level"], -f["count"]))
 
@@ -460,6 +525,17 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                                    f"not scored, on pages {', '.join(map(str, pages_tiny[:5]))}. These "
                                    "are often hidden metadata, e.g. from embedded videos.",
                         "advice": "Check that this text isn't meant to be read."})
+    shown_credits = [(pg, r) for pg, r in credits if not hidden.get(pg, False)]
+    small = [(pg, r) for pg, r in shown_credits if r["level"] < TARGET_LEVEL]
+    if small:
+        pages_c = sorted({pg for pg, _ in small})
+        pg0, r0 = min(small, key=lambda x: x[1]["effective_arcmin"])
+        notices.append({"code": "FS-CREDITS", "level": "info",
+                        "message": f"{len(small)} image credit{'s' if len(small) != 1 else ''} or source link{'s' if len(small) != 1 else ''} on {len(pages_c)} "
+                                   f"{('slide' if kind == 'slides' else 'page') + ('s' if len(pages_c) != 1 else '')} are small (smallest "
+                                   f"{r0['size_pt']:g} pt, \"{r0['text'][:40]}\" on {pg0}). They weren't "
+                                   "scored: they are fine for attribution in the file, but unreadable when "
+                                   "projected.", "advice": None})
     notices += ocr_notices(ocr, "slide" if kind == "slides" else "poster")
 
     result = {

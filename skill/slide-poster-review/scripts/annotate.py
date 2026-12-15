@@ -70,6 +70,52 @@ def _merge_lines(spans: list[dict]) -> list[dict]:
     return out
 
 
+def figure_frames(out_dir: Path) -> dict[int, list[tuple]]:
+    """Picture and chart frames (pt) by page: pictures from the PDF, charts and tables from the .pptx."""
+    import pymupdf
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    text = _read(out_dir / "text.json") or {}
+    frames: dict[int, list] = defaultdict(list)
+    doc = pymupdf.open(out_dir / manifest["pdf"])
+    for k, page in enumerate(doc, 1):
+        area = page.rect.width * page.rect.height
+        for info in page.get_image_info():
+            r = pymupdf.Rect(info["bbox"]) & page.rect
+            if 0.002 * area < r.width * r.height < 0.9 * area:  # not icons, not full-page backgrounds
+                frames[k].append(tuple(r))
+    for s in (text.get("pptx") or {}).get("slides", []):
+        for sh in s.get("shapes", []):
+            if sh.get("bbox") and (sh.get("chart") or sh.get("type") in ("CHART", "TABLE")):
+                frames[s["index"]].append(tuple(sh["bbox"]))
+    return frames
+
+
+FIGURE_IDS = {"FS-1", "FS-2", "CT-1", "CT-2"}
+
+
+def _group_figures(out_dir: Path, boxes: dict) -> None:
+    """D20: small-text or low-contrast boxes inside one picture or chart become one box per figure."""
+    try:
+        frames = figure_frames(out_dir)
+    except Exception:  # no PDF or text.json: leave the boxes as they are
+        return
+    for page, bs in boxes.items():
+        for fr in sorted(frames.get(page, []), key=lambda f: (f[2] - f[0]) * (f[3] - f[1])):
+            def inside(b):
+                cx, cy = (b["bbox"][0] + b["bbox"][2]) / 2, (b["bbox"][1] + b["bbox"][3]) / 2
+                return fr[0] <= cx <= fr[2] and fr[1] <= cy <= fr[3]
+            for iid in sorted({b["id"] for b in bs if b["id"] in FIGURE_IDS}):
+                hit = [b for b in bs if b["id"] == iid and inside(b) and not b.get("figure")]
+                if len(hit) < 2:
+                    continue
+                quotes = list(dict.fromkeys(b["quote"] for b in hit))
+                what = "small text" if iid.startswith("FS") else "low contrast"
+                merged = {"bbox": list(fr), "level": min(b["level"] for b in hit), "id": iid, "figure": True,
+                          "what": f"{what} in a picture or chart, {len(hit)} places, for example",
+                          "quote": "\", \"".join(_short(q, 25) for q in quotes[:3])}
+                bs[:] = [b for b in bs if b not in hit] + [merged]
+
+
 def collect(out_dir: Path) -> tuple[dict, dict]:
     """(boxes, notes) by page. A box: {bbox (pt), level, id, text}. A note: {id, level, text}."""
     res = {m: _read(out_dir / f"{m}.json") for m in MEASURES}
@@ -88,6 +134,8 @@ def collect(out_dir: Path) -> tuple[dict, dict]:
                     continue
                 spans = [s for s in (u.get(role) or {}).get("low", []) if s["level"] < deck or s["level"] == 1]
                 what = "small text" if m == "font_size" else "low contrast"
+                if "footer" in u:  # repeated footer (D19): marked once, on its first slide
+                    what += f" (same footer on {len(u['pages'])} slides)"
                 for s in _merge_lines(spans):
                     boxes[u["page"]].append({"bbox": s["bbox"], "level": s["level"], "id": iid,
                                              "what": what, "quote": _short(s["text"], 40)})
@@ -118,8 +166,10 @@ def collect(out_dir: Path) -> tuple[dict, dict]:
                                          "id": "AC-1", "what": "no alt text" if im["status"] == "missing"
                                          else "alt text may be auto-generated", "quote": ""})
 
+    _group_figures(out_dir, boxes)
+
     # page notes: every finding's pages, with per-page details where the measure has them
-    unit_by = {m: {u["page"]: u for u in (r or {}).get("units", []) if "block" not in u}
+    unit_by = {m: {u["page"]: u for u in (r or {}).get("units", []) if "block" not in u and "footer" not in u}
                for m, r in res.items()}
     boxed = {(p, b["id"]) for p, bs in boxes.items() for b in bs}
     for m, r in res.items():

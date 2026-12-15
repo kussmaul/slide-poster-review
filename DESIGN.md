@@ -100,6 +100,11 @@ Separate from the POGIL claude-skills project (review / simulate / split).
   override measured items.
 - Summary scorecard: section scores (4 levels, weighted), overall score, then a ranked issue list.
 - Issues: ≤1 line, confidence, sample slides/sections ("FS-1: 14 slides below L3, e.g. 4, 9, 12").
+- Text roles (D18, D19): image credits and source links (URL-only lines, "Photo by", "Image:",
+  CC BY, Wikimedia, ©) are role "credit": not scored, one notice (FS-CREDITS). Repeated footers and
+  slide numbers are one unit per distinct text (digits ignored), on their first slide, rated by the
+  median slide (a slide where text runs over the footer is LY-1). Marked copy: small-text and
+  low-contrast boxes inside one picture or chart merge into one box per figure (D20).
 - Results next to the reviewed file (D16): DECK-review.md and DECK-marked.pdf; working files stay
   in ./slide-review/. Move to a reviews/ folder if there are ever more than 2 result files.
 - Marked-up copy (annotate.py, D14, D17): one PDF page per slide (page numbers match), marked

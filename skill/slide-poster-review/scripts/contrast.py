@@ -190,6 +190,7 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
     mpages = {p["index"]: p for p in manifest["pages"]}
 
     units, unverified = [], []
+    footers: dict = defaultdict(list)   # footer key -> [(page, rec)], scored once (D19)
     ocr = fs.load_ocr(out_dir)
     crops: dict = {}  # rotated OCR crops, loaded on demand
     for p in text["pages"]:
@@ -225,6 +226,12 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                    "bg": r["bg"], "complex_bg": r["complex_bg"], "large": large,
                    "level": level_for(r["ratio"], large), "role": s["role"], "kind": s["kind"],
                    "reason": s["role_reason"], "bbox": [round(v, 1) for v in s["bbox"]]}
+            if s["role"] == "credit":
+                continue  # image credits and source links aren't scored (D18)
+            if kind == "slides" and s["role_reason"] == "footer":
+                if not mp["hidden"]:
+                    footers[fs.footer_key(s["text"])].append((p["index"], rec))
+                continue  # repeated footers are scored once (D19)
             groups[p["index"] if kind == "slides" else (p["index"], s["block"])].append(rec)
         for line in fs.ocr_lines(ocr, p["index"]):
             ratios, last = [], None
@@ -262,6 +269,8 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                     unit[role] = {"level": worst["level"], "worst": worst, "spans": len(rs),
                                   "low": fs.low_spans(rs)}
             units.append(unit)
+    units += fs.footer_units(footers, "worst", lambda r: (r["level"], r["ratio"]))
+    units.sort(key=lambda u: u["page"])
 
     items, findings = {}, []
     unit_word = ("slide", "slides") if kind == "slides" else ("text block", "text blocks")
@@ -280,6 +289,17 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
         items[item_id] = {"role": role, "level": levels[int(fs.ITEM_PERCENTILE * len(levels))],
                           "units": len(scored), "confidence": confidence,
                           "level_counts": {f"L{k}": counts.get(k, 0) for k in (1, 2, 3, 4)}}
+        low_foot = [u for u in low if "footer" in u]
+        low = [u for u in low if "footer" not in u]
+        if low_foot and not low:
+            w = low_foot[0][role]["worst"]
+            headline = "Repeated footer text has contrast below 4.5:1 (3:1 for large text)."
+            details = (f"Lowest: {show_ratio(w['ratio'])}, {w['fg']} on {w['bg']}." +
+                       fs.footer_sentence(low_foot, "has low contrast"))
+            findings.append({"id": item_id, "level": min(u[role]["level"] for u in low_foot), "count": 1,
+                             "confidence": confidence, "headline": headline, "details": details,
+                             "summary": f"{item_id}: {headline} {details}",
+                             "units": [u["page"] for u in low_foot]})
         if not low:
             continue
         worst = low[0][role]["worst"]
@@ -301,13 +321,15 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                    + (f"about {show_ratio(worst['ratio'])}, text in an image or shape" if worst.get("ocr")
                       else f"{show_ratio(worst['ratio'])}, {worst['fg']} on {worst['bg']}")
                    + f" (\"{worst['text'][:40]}\").")
+        details += fs.footer_sentence(low_foot, "has low contrast too")
         if n_complex:
             details += (f" {n_complex} of these {'is' if n_complex == 1 else 'are'} text over an "
                         "image, gradient, or other text.")
         findings.append({"id": item_id, "level": min(u[role]["level"] for u in low), "count": n_low,
                          "confidence": confidence, "headline": headline, "details": details,
                          "summary": f"{item_id}: {headline} {details}",
-                         "units": [u["page"] if kind == "slides" else [u["page"], u["block"]] for u in low]})
+                         "units": [u["page"] if kind == "slides" else [u["page"], u["block"]] for u in low]
+                                  + [u["page"] for u in low_foot]})
     findings.sort(key=lambda f: (f["level"], -f["count"]))
 
     notices = []
