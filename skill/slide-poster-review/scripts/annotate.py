@@ -157,12 +157,13 @@ def collect(out_dir: Path) -> tuple[dict, dict]:
             if s.get("bbox") and s["level"] <= 2:
                 boxes[u["page"]].append({"bbox": s["bbox"], "level": s["level"], "id": "CO-2",
                                          "what": "emphasis by color alone", "quote": _short(s["text"], 40)})
+    ac1 = (((res["accessibility"] or {}).get("items") or {}).get("AC-1") or {}).get("level") or 2
     for u in (res["accessibility"] or {}).get("units", []):
         if u.get("hidden"):
             continue
         for im in u.get("images", []):
             if im["status"] in ("missing", "auto") and im.get("bbox"):
-                boxes[u["page"]].append({"bbox": im["bbox"], "level": 2 if im["status"] == "missing" else 3,
+                boxes[u["page"]].append({"bbox": im["bbox"], "level": ac1 if im["status"] == "missing" else 3,
                                          "id": "AC-1", "what": "no alt text" if im["status"] == "missing"
                                          else "alt text may be auto-generated", "quote": ""})
 
@@ -177,7 +178,14 @@ def collect(out_dir: Path) -> tuple[dict, dict]:
                 if (page, f["id"]) in boxed:
                     continue
                 u = unit_by[m].get(page, {})
-                notes[page].append({"id": f["id"], "level": f["level"], "text": _detail(f["id"], u)})
+                text = _detail(f["id"], u, page, r)
+                if text:  # D23: a slide note only when there is something specific to say about the slide
+                    notes[page].append({"id": f["id"], "level": f["level"], "text": text})
+    # D22: judged items (judgments.json), on the slides each judgment names
+    for it in (_read(out_dir / "judgments.json") or {}).get("items", []):
+        for page in sorted(set(it.get("pages") or [])):
+            text = it.get("headline", "") + (f" {it['details']}" if it.get("details") else "")
+            notes[page].append({"id": it["id"], "level": it["level"], "text": _short(text, 300), "judged": True})
     return boxes, notes
 
 
@@ -198,13 +206,31 @@ def _units_by_page(units: list[dict]) -> dict:
     return out
 
 
-def _detail(iid: str, u: dict) -> str:
+def _pt(v: float) -> str:
+    return f"{round(v * 2) / 2:g} pt"
+
+
+def _detail(iid: str, u: dict, page: int | None = None, res: dict | None = None) -> str:
+    """What is specific to this slide for a finding; "" if nothing (then no slide note, D23)."""
     role = {"FS-1": "body", "FS-2": "supporting", "CT-1": "body", "CT-2": "supporting"}.get(iid)
+    hints = (res or {}).get("hints") or {}
+    if iid == "RD-1":
+        words = [a["word"] for a in hints.get("above_target", []) if page in a.get("pages", [])][:5]
+        return f"rare words here: {', '.join(words)}" if words else ""
+    if iid == "RD-3":
+        acr = [a for a in hints.get("acronyms", [])
+               if (not a.get("defined") and a.get("first_page") == page) or (a.get("late") and a.get("first_page") == page)]
+        return ("first used here without being spelled out: " + ", ".join(a["acronym"] for a in acr)) if acr else ""
+    if iid == "AC-2":
+        return "no slide title a screen reader can find"
+    if iid == "AC-3":
+        return "a screen reader reads something else before the title"
     if role and u.get(role):
         r = u[role]
         if "smallest" in r:
             s = r["smallest"]
-            return f"smallest is {s['size_pt']:g} pt (Level {s['level']}): \"{_short(s['text'], 40)}\""
+            colored = ", colored, so rated as if about 30% smaller" if s.get("colored") else ""
+            return f"smallest is {_pt(s['size_pt'])} (Level {s['level']}{colored}): \"{_short(s['text'], 40)}\""
         if "worst" in r:
             s = r["worst"]
             return f"lowest contrast {s['ratio']:.1f}:1 (Level {s['level']}): \"{_short(s['text'], 40)}\""
@@ -217,7 +243,7 @@ def _detail(iid: str, u: dict) -> str:
     if iid == "LY-4" and "LY-4" in u:
         return "title differs from other slides with this layout: " + ", ".join(u["LY-4"]["differs"])
     if iid == "LY-5" and "LY-5" in u:
-        return f"bullet text is {u['LY-5']['size_pt']:g} pt, smaller than on most slides"
+        return f"bullet text is {_pt(u['LY-5']['size_pt'])}, smaller than on most slides"
     if iid == "RD-2" and u.get("longest_sentence"):
         return f"{u['longest_sentence']}-word sentence: \"{_short(u.get('longest_text', ''), 45)}\""
     return ""
@@ -289,8 +315,9 @@ def page_lines(boxes: list, notes: list, names: dict) -> tuple[list[dict], list[
     for nt in sorted(notes, key=lambda x: (x["level"], x["id"])):
         if nt["id"] not in seen:
             seen.add(nt["id"])
-            lines.append((nt["level"], f"- {nt['id']} {names.get(nt['id'], '')} (Level {nt['level']} for the "
-                                       "deck)" + (f": {nt['text']}" if nt["text"] else "")))
+            kind = "judged, for the deck" if nt.get("judged") else "for the deck"
+            lines.append((nt["level"], f"- {nt['id']} {names.get(nt['id'], '')} (Level {nt['level']} {kind})"
+                                       + (f": {nt['text']}" if nt["text"] else "")))
     return shown, lines
 
 
@@ -428,6 +455,7 @@ def annotate(out_dir: Path, extra_rubrics: list[Path] = (), png: bool = False, d
     dest = Path(dest) if dest else out_dir
     dest.mkdir(parents=True, exist_ok=True)
     pdf_path = dest / f"{stem}-marked.pdf"
+    replaced = pdf_path.exists()
     views = out_dir / "marked"
     for old in views.glob("*.png") if views.exists() else []:
         old.unlink()
@@ -442,7 +470,8 @@ def annotate(out_dir: Path, extra_rubrics: list[Path] = (), png: bool = False, d
         index.append(r)
     doc.save(pdf_path, garbage=3, deflate=True)
     out = out_dir / "marked.json"
-    out.write_text(json.dumps({"pdf": pdf_path.name, "path": str(pdf_path.resolve()), "pages": index},
+    out.write_text(json.dumps({"pdf": pdf_path.name, "path": str(pdf_path.resolve()), "replaced": replaced,
+                               "pages": index},
                               indent=2, ensure_ascii=False), encoding="utf-8")
     return out
 
@@ -461,7 +490,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     res = json.loads(path.read_text(encoding="utf-8"))
-    print(f"{len(res['pages'])} marked pages in {res['path']}")
+    unit = "slides" if manifest.get("kind_guess", "slides") == "slides" else "pages"
+    print(f"Marked copy: {res['path']} ({len(res['pages'])} {unit} marked)"
+          + (" - replaced the previous marked copy" if res.get("replaced") else ""))
     return 0
 
 

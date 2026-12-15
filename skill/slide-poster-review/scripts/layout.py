@@ -322,7 +322,9 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
     # LY-1
     low = [u for u in scored if u["LY-1"]["collisions"]]
     level = _share_level(len(low), len(scored), (0, 0.05, 0.10), one_is_l3=True) if scored else None
-    items["LY-1"] = {"level": level, "units": len(scored), "confidence": "high"}
+    # With substituted fonts, line breaks and text widths may differ from the author's (D24).
+    ly1_conf = "medium" if (manifest.get("fonts") or {}).get("substituted") else "high"
+    items["LY-1"] = {"level": level, "units": len(scored), "confidence": ly1_conf}
     if low:
         n = len(low)
         ex = max(low[0]["LY-1"]["collisions"], key=lambda c: len("".join(c["text"])))
@@ -333,7 +335,8 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
                     f"{n} {unit_word[n != 1]} {'has' if n == 1 else 'have'} text that overlaps other text, "
                     "runs outside its box, or runs off the page.",
                     f"For example: {_where([u['page'] for u in low], kind)}. On {unit_word[0]} "
-                    f"{low[0]['page']}, {what}.", "high")
+                    f"{low[0]['page']}, {what}." + (" Fonts were substituted, so this may differ in the "
+                                                     "author's fonts." if ly1_conf == "medium" else ""), ly1_conf)
     parked = [u for u in scored if u["LY-1"]["off_page"]]
     if parked:
         notices.append({"code": "LY-OFFPAGE", "level": "info",
@@ -363,6 +366,9 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
 
     # LY-3
     total = sum(family_chars.values())
+    substituted = (manifest.get("fonts") or {}).get("substituted") or []
+    if substituted and "(unnamed font)" in family_chars:  # PowerPoint names substitute fonts "1", "2"...
+        family_chars[f"substitute for {' / '.join(substituted)}"] += family_chars.pop("(unnamed font)")
     families = [(f, n / total) for f, n in family_chars.most_common() if total and n / total >= FONT_MIN_SHARE]
     if families:
         n = len(families)

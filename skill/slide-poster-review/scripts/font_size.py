@@ -445,6 +445,12 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
     comfy_cap = 2 * math.tan(math.radians(bounds[TARGET_LEVEL - 2] / 60) / 2) * preset["distance"]
     page_h = text["pages"][0]["height_pt"]
     comfy_pt = (comfy_cap * page_h if kind == "slides" else comfy_cap / m_per_pt) / DEFAULT_CAP_EM
+    # Point sizes scale with the slide: name the slide height when it isn't the usual 7.5 in.
+    comfy_words = f"about {comfy_pt:.0f} pt in this {'deck' if kind == 'slides' else 'poster'}"
+    if kind == "slides" and abs(page_h - 540) > 5:
+        comfy_words += (f", whose slides are {page_h / 72:.1f} in high; about "
+                        f"{comfy_pt * 540 / page_h:.0f} pt on 7.5 in slides")
+    comfy_words += "; colored text needs about 30% more"
     for item_id, role, label in (("FS-1", "body", "body text"), ("FS-2", "supporting", "supporting text")):
         scored = [u for u in units if role in u and not u["hidden"]]
         if not scored:
@@ -464,8 +470,7 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
         low = [u for u in low if "footer" not in u]
         if low_foot and not low:
             worst = min((u[role]["smallest"] for u in low_foot), key=lambda r: r["effective_arcmin"])
-            headline = (f"Repeated footer text is smaller than comfortable reading size (about {comfy_pt:.0f} pt "
-                        "in this deck).")
+            headline = f"Repeated footer text is smaller than comfortable reading size ({comfy_words})."
             details = (f"Smallest: {worst['size_pt']:g} pt {worst['font']}." +
                        footer_sentence(low_foot, "is small"))
             findings.append({"id": item_id, "level": min(u[role]["level"] for u in low_foot), "count": 1,
@@ -490,11 +495,10 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                              for i, (name, n) in enumerate(parts))
             n_low = len(low)
             headline = (f"{n_low} {unit_word[n_low != 1]} {'has' if n_low == 1 else 'have'} "
-                        f"{label} smaller than comfortable reading size (about {comfy_pt:.0f} pt "
-                        f"in this {'deck' if kind == 'slides' else 'poster'}).")
+                        f"{label} smaller than comfortable reading size ({comfy_words}).")
             examples = (("slide " if len(sample) == 1 else "slides ") if kind == "slides" else "") + ", ".join(sample)
             size = (f"about {worst['size_pt']:g} pt, text in an image or shape" if worst.get("ocr")
-                    else f"{worst['size_pt']:g} pt {worst['font']}")
+                    else f"{round(worst['size_pt'] * 2) / 2:g} pt {worst['font']}")
             colored_note = (f", colored {worst['color']}, so rated as {worst['effective_arcmin']:.1f}′"
                             if worst.get("colored") else "")
             details = (f"Smallest text is in {what}. For example: {examples}. Smallest: "

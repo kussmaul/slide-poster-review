@@ -30,7 +30,9 @@ Ask only for what you don't already know, in one short message:
 - **A context rubric** from an organization, conference, course, or lab, if they have one. If
   not, offer an example from `rubrics/examples/` when one fits: a POGIL-style class session, a
   conference poster, or a course presentation. Read the chosen rubric's "Judging needs" line
-  and ask for those facts too (e.g. the talk's time limit).
+  and ask for those facts too (e.g. the talk's time limit). If the user gives a talk length or
+  other format facts but no rubric, offer the example that uses them (e.g. the course
+  presentation, which checks slides per minute); without a rubric those facts aren't used.
 - **An abstract or learning objectives**, if available; they help judge key ideas.
 
 ## 2. Render and measure
@@ -47,7 +49,6 @@ python scripts/color.py OUTPUT_DIR                  # color blindness, color-onl
 python scripts/readability.py OUTPUT_DIR [--audience general|l2|experts] [--lang en]
 python scripts/layout.py OUTPUT_DIR                 # colliding text, title hierarchy, fonts, consistency
 python scripts/accessibility.py OUTPUT_DIR          # alt text, slide titles, reading order (.pptx only)
-python scripts/annotate.py OUTPUT_DIR [--rubric CONTEXT.md]   # DECK-marked.pdf, next to the deck
 ```
 
 - If `render.py` fails (exit code 2 or 3), tell the user its message. It explains what to do,
@@ -87,7 +88,7 @@ any context rubric. For each one:
 
 **Color (for CO-3).** Look at the pages listed in `color.json` findings (CO-1, CO-2) and at
 their simulated views in `OUTPUT_DIR/color/` (e.g. `p003-deutan.png`, how the page looks with
-red-green color blindness). Also look at slides with charts, legends, or colored tables or
+red-green color blindness; the folder exists only if colors were flagged). Also look at slides with charts, legends, or colored tables or
 highlights. Ask: is anything lost if color can't be seen? A legend whose entries are also
 labeled, or a highlight that is also bold, loses nothing. A color key alone is at most Level 3,
 even in colorblind-safe colors (WCAG 1.4.1 counts it as relying on color). CO-1 flags colors that look alike;
@@ -135,16 +136,21 @@ findings", not "Change the conclusion to say…".
 ## 4. Scorecard
 
 ```
-python scripts/scorecard.py OUTPUT_DIR [--rubric CONTEXT.md]
+python scripts/scorecard.py OUTPUT_DIR [--rubric CONTEXT.md]   # DECK-review.md next to the deck
+python scripts/annotate.py OUTPUT_DIR [--rubric CONTEXT.md]    # DECK-marked.pdf next to the deck
 ```
+
+Run `annotate.py` after judging, so the marked copy includes the judged issues on their slides.
+Both scripts print the path they wrote. If one says it replaced an earlier file (a previous
+review of the same deck), tell the user.
 
 Show the user the contents of `OUTPUT_DIR/scorecard.md`. Then briefly offer details on any issue,
 e.g. which slides are affected (`font_size.json` → `findings[].units`). Don't add rewrites.
 `scorecard.py` and `annotate.py` save the results next to the reviewed file, where the user will
 look: `DECK-review.md` (this scorecard) and `DECK-marked.pdf` (path in `marked.json`). Tell the
 user both paths. The marked copy has one page per slide, so page numbers match the deck: numbered
-boxes at each measured issue, notes printed below each marked slide, and "Review notes" by slide at
-the end. They can keep it open beside the deck while fixing it. If the user prefers another
+boxes at each measured issue, notes printed below each marked slide (including judged issues on the
+slides you named), and "Review notes" by slide at the end. They can keep it open beside the deck while fixing it. If the user prefers another
 folder, or the deck's folder can't be written, pass `--dest DIR` to both scripts. To show a page in
 chat, run `annotate.py` with `--png` and show `OUTPUT_DIR/marked/pNNN.png`.
 

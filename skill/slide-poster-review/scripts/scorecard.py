@@ -171,9 +171,9 @@ def score(sections: dict, items: dict, results: dict) -> dict:
         its = by_section.get(name, [])
         done = [it for it in its if it["id"] in results]
         if not done:
-            if its:
+            if its:  # a section with no items in the rubric isn't listed as "not assessed"
                 not_assessed_items += [it for it in its]
-            not_assessed_sections.append(name)
+                not_assessed_sections.append(name)
             continue
         w_sum = sum(it.get("weight", 1) for it in done)
         sec_score = sum(it.get("weight", 1) * results[it["id"]]["level"] for it in done) / w_sum
@@ -309,7 +309,11 @@ def build(out_dir: Path, extra_rubrics: list[Path] = (), dest: Path | None = Non
          "key_ideas": (judgments or {}).get("key_ideas")}, indent=2, ensure_ascii=False), encoding="utf-8")
     if dest:
         Path(dest).mkdir(parents=True, exist_ok=True)
-        (Path(dest) / f"{Path(manifest['source']).stem}-review.md").write_text(md, encoding="utf-8")
+        review = Path(dest) / f"{Path(manifest['source']).stem}-review.md"
+        replaced = review.exists()
+        review.write_text(md, encoding="utf-8")
+        print(f"Review: {review.resolve()}" + (" - replaced the previous review" if replaced else ""),
+              file=sys.stderr)
     return out_dir / "scorecard.md"
 
 

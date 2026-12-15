@@ -215,12 +215,19 @@ def _line_text(spans: list[dict]) -> str:
     return " ".join(out.split())
 
 
+INVISIBLE_AT_H = 12  # slide heights: the farthest slide preset, so only truly invisible text is dropped
+
+
 def segments(page: dict) -> list[dict]:
     """Bullets, paragraphs, and titles on a page as [{text, kind}], in reading order. A new
     segment starts at a line beginning with a bullet or list number and at inline bullet glyphs;
     wrapped lines join the segment above."""
     lines = defaultdict(list)
+    H = page.get("height_pt") or 0
     for s in page["spans"]:
+        # Text too small to see at all at the widest slide preset (FS-TINY) is an artifact.
+        if H and fs.cap_angle_arcmin(s["size_pt"] * fs.DEFAULT_CAP_EM / H, INVISIBLE_AT_H) < fs.INVISIBLE_ARCMIN:
+            continue
         if s.get("role") == "body":
             lines[(s["block"], s["line"])].append(s)
     segs: list[dict] = []
@@ -257,7 +264,14 @@ def sentences(seg_text: str) -> list[str]:
 
 def tokens(text: str) -> list[str]:
     text = URL_EMAIL.sub(" ", text)
-    return [t for t in WORD.findall(text) if len(t) > 1 or t.lower() in ("a", "i") or t.isdigit()]
+    out = []
+    for m in WORD.finditer(text):
+        t = m.group()
+        if not t.isdigit() and m.end() < len(text) and text[m.end()].isdigit():
+            continue  # a code such as "dl-m1" or "Q3a": not vocabulary
+        if len(t) > 1 or t.lower() in ("a", "i") or t.isdigit():
+            out.append(t)
+    return out
 
 
 def syllables(word: str, lang: str = "en") -> int:
@@ -464,6 +478,9 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
                             and not NOT_NAME.search(low)):
                         names[t] += 1
                         continue
+                    if rank is None and t.islower() and (t.capitalize() in name_like or t.capitalize() in names):
+                        names[t.capitalize()] += 1  # a name also written in lowercase, e.g. in a transcript
+                        continue
                     rank = OFF_LIST if rank is None else rank
                     vocab[rank] += 1
                     unit["counted"] += 1
@@ -472,6 +489,7 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
                         a = above[low]
                         a["count"] += 1
                         a["pages"].add(page["page"])
+                        a.setdefault("by_page", Counter())[page["page"]] += 1
                         a["rank"] = rank
                     if low in PARTICLES and i > 0:
                         verb = lows[i - 1]
@@ -491,6 +509,18 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
     scored = [u for u in units if not u["hidden"] and u["words"]]
     unit_word = ("slide", "slides") if kind == "slides" else ("page", "pages")
     items, findings = {}, []
+
+    # A word in lowercase that is also a name (e.g. "clif" in a transcript, "Clif" elsewhere) is
+    # a name: move it out of the rare words, and out of the counts it was added to.
+    by_unit = {u["page"]: u for u in units}
+    for w in [w for w, a in above.items() if a["rank"] == OFF_LIST and w.capitalize() in names]:
+        a = above.pop(w)
+        vocab[OFF_LIST] -= a["count"]
+        names[w.capitalize()] += a["count"]
+        for pg, c in a.get("by_page", {}).items():
+            if pg in by_unit:
+                by_unit[pg]["above_target"] -= c
+                by_unit[pg]["counted"] -= c
 
     # RD-1
     counted = sum(vocab.values())
@@ -613,7 +643,8 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
         "above_target": [{"word": w, "level": "off-list" if a["rank"] == OFF_LIST else LEVELS[a["rank"]],
                           "count": a["count"], "pages": sorted(a["pages"])[:8]}
                          for w, a in sorted(above.items(), key=lambda kv: (-kv[1]["count"], kv[0]))[:60]],
-        "names_skipped": [w for w, _ in names.most_common(40)],
+        "names_skipped": [w for w, _ in names.most_common(60)
+                          if len(w) <= 20 and len(re.findall(r"[a-z][A-Z]", w)) < 1 or re.fullmatch(r"(Mc|Mac|O')[A-Z]\w+", w)][:40],
         "acronyms": acr_list,
         "undefined_terms": undefined_terms(
             above, {pg["page"]: "\n".join(sg["text"] for sg in pg["segments"]) for pg in pages if not pg["hidden"]},

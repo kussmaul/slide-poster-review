@@ -314,7 +314,7 @@ def test_text_kinds_named_in_findings(ael_pptx):
     r = load(ael_pptx, "font_size.json")
     fs1 = next(f for f in r["findings"] if f["id"] == "FS-1")
     assert "bullets" in fs1["summary"] and "short labels" in fs1["summary"]
-    assert "comfortable reading size (about 22 pt in this deck)" in fs1["headline"]
+    assert "comfortable reading size (about 22 pt in this deck, whose slides are 5.6 in high; about 29 pt on 7.5 in slides" in fs1["headline"]
     kinds = {u["page"]: u["body"]["smallest"]["kind"] for u in r["units"] if "body" in u}
     assert kinds[13] == "bullet"  # "●interest in math"
     assert kinds[20] == "label"   # "Partner  Worksheet Highlight  Read"
@@ -779,6 +779,22 @@ def test_marked_copy(generated, tmp_path):
     # color: confusable pairs go in the slide-wide notes, with the series names
     _, low_notes = annotate.collect(generated["judged-low.pptx"][0])
     assert any(n["id"] == "CO-1" and "Sec 01" in n["text"] for n in low_notes[5])
+
+
+def test_marked_copy_notes(generated, tmp_path):
+    """D22: judged issues appear on the slides they name; D23: slide notes only when specific."""
+    import shutil
+    d, _ = generated["judged-low.pptx"]
+    work = tmp_path / "work"
+    shutil.copytree(d, work)
+    (work / "judgments.json").write_text(json.dumps({"key_ideas": [], "items": [
+        {"id": "CN-2", "level": 2, "confidence": "high", "headline": "The saving is 8 hours, not 12.",
+         "pages": [8]}]}), encoding="utf-8")
+    boxes, notes = annotate.collect(work)
+    assert any(n["id"] == "CN-2" and n.get("judged") and "8 hours" in n["text"] for n in notes[8])
+    assert all(n["text"] for ns in notes.values() for n in ns)  # no notes without a slide-specific detail
+    ac1 = load(work, "accessibility.json")["items"]["AC-1"]["level"]
+    assert all(b["level"] == ac1 for bs in boxes.values() for b in bs if b["id"] == "AC-1" and b["what"] == "no alt text")
 
 
 def test_chart_hints_for_data_graphics(generated):

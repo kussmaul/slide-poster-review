@@ -251,8 +251,8 @@ rating records its confidence.
 - more: references/standards.md
 - Level 4: Charts and tables have a clear message, labeled axes and units, direct labels where possible, and no 3-D or decoration that distorts data.
 - Level 3: Minor issues, e.g. a legend where direct labels would be clearer, a missing unit, or an axis without a title when its categories or scale make clear what it measures.
-- Level 2: Some charts are hard to read: axes whose meaning can't be told, too many series, or a misleading scale.
-- Level 1: Charts are unreadable or misleading, e.g. 3-D effects, truncated axes, or text too small to read.
+- Level 2: Some charts are hard to read: axes whose meaning can't be told, too many series, or a misleading scale, e.g. a truncated axis whose values are still given by data labels.
+- Level 1: Charts are unreadable or misleading, e.g. 3-D effects, a truncated axis without data labels, or text too small to read.
 
 ### CN-1 Key ideas are identifiable
 - section: Content
@@ -268,6 +268,6 @@ rating records its confidence.
 - weight: 1
 - source: Research integrity; data-presentation guidance (Tufte: show the data honestly)
 - Level 4: Titles, text, and captions agree with the charts, tables, numbers, and other slides.
-- Level 3: One minor mismatch that doesn't change the message, e.g. a rounded or loosely worded figure.
-- Level 2: A mismatch that could mislead, e.g. text that names a different measure, group, or time than the chart shows, a number that doesn't follow from the ones given, or a claim the data don't support.
+- Level 3: One to three minor mismatches that don't change the message, e.g. a rounded or loosely worded figure.
+- Level 2: More than three minor mismatches, or one that could mislead, e.g. text that names a different measure, group, or time than the chart shows, a number that doesn't follow from the ones given, or a claim the data don't support.
 - Level 1: Several such mismatches, or one that contradicts a main finding.

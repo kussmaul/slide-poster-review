@@ -105,8 +105,10 @@ format would be better. Some examples:
   `DECK-marked.pdf`. Working files (page images, measurements) stay in `./slide-review/`.
 - **Marked-up copy** (`DECK-marked.pdf`): one page per slide, so page numbers match the deck. Each
   slide with a measured issue has a numbered box at each place (red Level 1, orange Level 2, amber
-  Level 3), and below the slide, notes in black text listing the numbered places and slide-wide
-  issues such as colors that look alike. "Review notes" at the end repeat the notes slide by
+  Level 3), and below the slide, notes in black text listing the numbered places, slide-wide
+  issues such as colors that look alike, and the agent's judged issues for that slide (e.g. a
+  claim the chart doesn't support). Deck-wide items appear only on slides where there is
+  something specific to say (e.g. the rare words on that slide). "Review notes" at the end repeat the notes slide by
   slide, each linked to its slide. The notes are printed on the page, so they read the same in
   every PDF viewer. The boxes are drawn in a PDF layer, "Review marks", which viewers with a
   layers panel can hide; there are no pop-ups. Small text and low contrast are boxed only where they pull the score down (below the
