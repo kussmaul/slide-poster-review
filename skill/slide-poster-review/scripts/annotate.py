@@ -169,8 +169,7 @@ def collect(out_dir: Path) -> tuple[dict, dict]:
     _group_figures(out_dir, boxes)
 
     # page notes: every finding's pages, with per-page details where the measure has them
-    unit_by = {m: {u["page"]: u for u in (r or {}).get("units", []) if "block" not in u and "footer" not in u}
-               for m, r in res.items()}
+    unit_by = {m: _units_by_page((r or {}).get("units", [])) for m, r in res.items()}
     boxed = {(p, b["id"]) for p, bs in boxes.items() for b in bs}
     for m, r in res.items():
         for f in (r or {}).get("findings", []):
@@ -180,6 +179,23 @@ def collect(out_dir: Path) -> tuple[dict, dict]:
                 u = unit_by[m].get(page, {})
                 notes[page].append({"id": f["id"], "level": f["level"], "text": _detail(f["id"], u)})
     return boxes, notes
+
+
+def _units_by_page(units: list[dict]) -> dict:
+    """One unit per page for page notes. Posters have a unit per text block: for each role, keep the
+    block with the lowest level, so a poster's notes name its worst text."""
+    out: dict = {}
+    for u in units:
+        if "footer" in u:
+            continue
+        if "block" not in u:
+            out[u["page"]] = u
+            continue
+        agg = out.setdefault(u["page"], {"page": u["page"]})
+        for role in ("body", "supporting"):
+            if role in u and (role not in agg or u[role]["level"] < agg[role]["level"]):
+                agg[role] = u[role]
+    return out
 
 
 def _detail(iid: str, u: dict) -> str:

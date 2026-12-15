@@ -287,6 +287,22 @@ def test_image_credits_are_not_scored(genai_pair):
     assert not font_size.CREDIT.search("Smith et al. (2019) found") and not font_size.CREDIT.search("See www.x.org for more")
 
 
+def test_undefined_terms_hint():
+    """Task 55: rare words never explained (or explained only later) are hints for RD-4, not scored."""
+    assert readability.term_defined("scaffolding", "Scaffolding is temporary support from a teacher")
+    assert readability.term_defined("scaffolding", "temporary support (scaffolding) fades over time")
+    assert readability.term_defined("affordance", "what an object lets you do, called an affordance")
+    assert not readability.term_defined("scaffolding", "We used scaffolding in every lab")
+    above = {"scaffolding": {"rank": 5, "count": 3, "pages": {2, 4}},
+             "metacognition": {"rank": readability.OFF_LIST, "count": 1, "pages": {3}},
+             "rubric": {"rank": 5, "count": 2, "pages": {5}},
+             "teacher": {"rank": 1, "count": 9, "pages": {1}}}
+    pages = {2: "We used scaffolding in every lab", 3: "Metacognition matters", 4: "x",
+             5: "A rubric is a scoring guide", 6: "Scaffolding is temporary support"}
+    got = {t["term"]: t["defined_page"] for t in readability.undefined_terms(above, pages, 4)}
+    assert got == {"scaffolding": 6, "metacognition": None}  # late, never; rubric defined; teacher common
+
+
 def test_invisible_text_is_not_scored(genai_pair):
     r = load(font_size.measure(genai_pair["pptx"]).parent, "font_size.json")
     tiny = next(n for n in r["notices"] if n["code"] == "FS-TINY")

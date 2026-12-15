@@ -54,6 +54,14 @@ form. Plain-language guides ask for acronyms to be spelled out at first use. The
 acronym as defined if it is spelled out on the slide where it first appears or earlier; one spelled
 out only on a later slide counts against the deck ("defined late"), as does one never spelled out.
 
+## Undefined terms (hint for RD-4)
+
+`hints.undefined_terms` lists words above the audience's CEFR target and at least C1 (or in
+neither list) that are never explained, or are explained only on a later page than their first
+use. "Explained" means a pattern such as "X is a ...", a sentence opening "X is ...", "X (...)",
+"X: ...", "called X", or "... (X)". It is not scored: rare but ordinary words and headings ending in
+a colon make it rough, so the agent judges which entries matter for the audience.
+
 ## Secondary signals: Flesch and Flesch-Kincaid
 
 - Flesch Reading Ease (Flesch 1948): 206.835 − 1.015 × words/sentence − 84.6 × syllables/word.

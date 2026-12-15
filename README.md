@@ -283,6 +283,9 @@ changes a rating. Three items are measured and one is judged:
   "Think-Pair-Share (TPS)", or are spelled out only on a later slide than where they first appear. Level 4 is none, Level 3 one or two, Level 2 three to five.
 - **Language suits the audience** (judged). The agent reads the text for idioms, phrasal verbs,
   jargon, stacked nouns, and culture-specific references, using hints from the measured items.
+  One hint lists rare words (CEFR C1 and above, or in neither word list) that are never explained,
+  or explained only on a later slide, e.g. by "X is a ...", "X (...)", or "called X". The list is
+  rough, with many rare but ordinary words, so it points the agent to slides; it isn't scored.
 
 Flesch Reading Ease and Flesch-Kincaid grade are reported, but not scored: they are built for
 prose, and slide fragments make text look easier than it is. Text found by OCR is left out of

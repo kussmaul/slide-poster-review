@@ -96,8 +96,10 @@ only judgment can say whether they carry meaning. Photos are not checked.
 **Language (for RD-4).** Read `outline.md` with the audience in mind, using the `hints` in
 `readability.json`: `above_target` (words above the audience's CEFR level; "off-list" means in
 neither list, often technical terms), `acronyms`, `phrasal_verbs` (candidates; many are fine),
-`long_sentences`, and `names_skipped` (capitalized words treated as names; check for real words
-among them). Look for idioms, culture-specific references, stacked nouns ("student learning
+`long_sentences`, `names_skipped` (capitalized words treated as names; check for real words
+among them), and `undefined_terms` (rare words never explained, or explained only on a later
+page; a rough list: most entries are ordinary rare words, so check which are terms this audience
+wouldn't know). Look for idioms, culture-specific references, stacked nouns ("student learning
 outcome assessment data"), and terms used before they are explained. Technical terms are fine
 for experts, or when defined. For second-language readers, idioms and phrasal verbs matter most.
 `signals` (Flesch, Flesch-Kincaid) are background only: slide fragments make them read as easy.

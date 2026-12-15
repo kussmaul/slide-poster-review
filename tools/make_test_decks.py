@@ -909,7 +909,7 @@ def make_judged_low(out: Path, tmp: Path) -> dict:
 
 POSTER_RUBRIC = "rubrics/examples/conference-poster.md"
 POSTER_CALL = "landscape posters only, up to 48x36 in"
-POSTER_ITEMS = ("CN-1", "CL-1", "DG-1", "CO-3", "RD-4", "FM-1", "FM-2", "FM-3")
+POSTER_ITEMS = ("CN-1", "CN-2", "CL-1", "DG-1", "CO-3", "RD-4", "FM-1", "FM-2", "FM-3")
 
 
 def _bar_chart(slide, x, y, w, h, categories, series, colors, size, legend=False, labels=True,
@@ -970,7 +970,8 @@ def make_judged_poster_clear(out: Path, tmp: Path) -> dict:
     text(s, 1, 13.9, 14.5, 12, bullets(["120 students in general chemistry",
                                         "Half studied a worked example before each problem",
                                         "Half solved the same problems with no example",
-                                        "All took the same test of new problems"]), size=40)
+                                        "All took the same test of new problems",
+                                        "Both groups had the same class time"]), size=40)
     head(16.75, 5.5, "3. Results")
     _bar_chart(s, 16.75, 7.0, 14.5, 17, ["Worked example first", "Problems only"],
                {"Errors": (2.1, 4.3)}, ["#0072b2"], 36, value_title="Errors per test (mean)", axis_max=5)
@@ -978,8 +979,8 @@ def make_judged_poster_clear(out: Path, tmp: Path) -> dict:
                                    "the others made 4.3."], size=44, bold=True)
     head(32.5, 5.5, "4. Conclusions")
     text(s, 32.5, 6.9, 14.5, 14, bullets(["A worked example first halved errors on new problems",
-                                          "It took no extra class time",
-                                          "Weaker and stronger students both gained"]), size=40)
+                                          "It took no extra class time",  # CN-2: Methods says so
+                                          "Next: try it in other courses"]), size=40)
     head(32.5, 22, "5. References")
     text(s, 32.5, 23.4, 14.5, 4, ["Sweller, J., & Cooper, G. A. (1985). The use of worked examples as a "
                                   "substitute for problem solving in learning algebra. Cognition and "
@@ -1063,6 +1064,7 @@ def make_judged_poster_poor(out: Path, tmp: Path) -> dict:
     _bar_chart(s, 4, 20, 26, 14, ["WE", "PS"], {"Pre": (5.1, 5.0), "Post": (2.1, 4.3)},
                ["#c05040", "#609040"], 28, legend=True, labels=False, axis_min=1.5, three_d=True)
     text(s, 22, 36, 13, 3, ["Red = good"], size=36)
+    text(s, 1, 35, 18, 2.5, ["WE students made more errors than PS"], size=36)  # CN-2: the chart shows fewer
     text(s, 1, 38, 18, 8, ["Future: more sections? other courses? online version? grant?"], size=32)
     save(prs, out / "judged-poster-poor.pptx")
     return {"deck": "judged-poster-poor.pptx", "kind": "poster", "hidden": [], "expect": [],

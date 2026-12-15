@@ -290,6 +290,38 @@ def _expands(acr: str, ws: list[str]) -> bool:
     return False
 
 
+TERM_MIN_LEVEL = "C1"   # rare words at this CEFR level or above (or in neither list) may need defining
+
+
+def term_defined(term: str, text: str) -> bool:
+    """True if `text` explains `term`, e.g. "scaffolding is a ...", "scaffolding (temporary support)",
+    "scaffolding: ...", "called scaffolding", "temporary support (scaffolding)"."""
+    w = re.escape(term) + r"\w{0,3}"
+    pats = (rf"\b{w}\s+(is|are|was|were|means|mean|refers to|refer to|describes)\s+(a|an|the|when|how|what|any|one|"
+            rf"to|that|where|used|defined)\b",
+            rf"\b{w}\s*(\(|:|=|\u2013|\u2014|-\s)\s*[A-Za-z]",
+            rf"\b(called|known as|termed|i\.e\.,?|that is,?|meaning)\s+(an?\s+|the\s+)?[\"\u201c']?{w}\b",
+            rf"\w\s*\(\s*{w}\s*\)",
+            rf"(^|[.!?]\s+|\n)\s*(an?\s+|the\s+)?{w}\s+(is|are)\s+\w")  # opens a sentence: "Scaffolding is ..."
+    return any(re.search(p, text, re.I) for p in pats)
+
+
+def undefined_terms(above: dict, page_texts: dict[int, str], min_rank: int, limit: int = 25) -> list[dict]:
+    """Rare words (at or above `min_rank`, or in neither list) that are never explained, or explained
+    only on a later page than their first use: hints for judging RD-4, not scored."""
+    out = []
+    for w, a in above.items():
+        if a["rank"] < min_rank or len(w) < 4:
+            continue
+        pages = sorted(a["pages"])
+        defined = next((pg for pg in sorted(page_texts) if term_defined(w, page_texts[pg])), None)
+        if defined is not None and defined <= pages[0]:
+            continue
+        out.append({"term": w, "level": "off-list" if a["rank"] == OFF_LIST else LEVELS[a["rank"]],
+                    "count": a["count"], "first_page": pages[0], "defined_page": defined})
+    return sorted(out, key=lambda t: (-t["count"], t["first_page"], t["term"]))[:limit]
+
+
 def defined_acronyms(text: str) -> set[str]:
     """Acronyms that are expanded somewhere in `text`."""
     out = set()
@@ -583,6 +615,9 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
                          for w, a in sorted(above.items(), key=lambda kv: (-kv[1]["count"], kv[0]))[:60]],
         "names_skipped": [w for w, _ in names.most_common(40)],
         "acronyms": acr_list,
+        "undefined_terms": undefined_terms(
+            above, {pg["page"]: "\n".join(sg["text"] for sg in pg["segments"]) for pg in pages if not pg["hidden"]},
+            max(target_rank + 1, LEVELS.index(TERM_MIN_LEVEL))) if english else [],
         "phrasal_verbs": [{"phrase": p, "level": LEVELS[v["rank"]] if v["rank"] is not None else None,
                            "count": v["count"], "pages": sorted(v["pages"])[:8]}
                           for p, v in sorted(phrasal.items(), key=lambda kv: -kv[1]["count"])[:30]],
