@@ -34,13 +34,20 @@ Ask only for what you don't already know, in one short message:
   other format facts but no rubric, offer the example that uses them (e.g. the course
   presentation, which checks slides per minute); without a rubric those facts aren't used.
 - **An abstract or learning objectives**, if available; they help judge key ideas.
+- **Google Slides PDFs: skipped slides.** A PDF includes skipped slides and can't mark them. If
+  `render.py` says the PDF came from Google Slides, ask which slides are skipped (e.g. planning
+  notes) and pass them as `--skip 1,2` to `render.py`; they are then left out like hidden slides.
+- **Several posters in one file** (one poster per page): review each poster on its own. Run
+  `python scripts/split_pages.py INPUT --out OUT`, then the whole review on each file it prints,
+  passing `--dest "<folder of INPUT>/reviews"` to `scorecard.py` and `annotate.py` so the results
+  (two per poster) go in a `reviews/` folder next to the file.
 
 ## 2. Render and measure
 
 Run these in order. Each prints the next folder or a summary.
 
 ```
-python scripts/render.py INPUT --out OUT            # prints OUTPUT_DIR; notices go to stderr
+python scripts/render.py INPUT --out OUT [--skip 1,2] # prints OUTPUT_DIR; notices go to stderr
 python scripts/extract_text.py OUTPUT_DIR           # text.json, outline.md
 python scripts/ocr.py OUTPUT_DIR                    # text in images/shapes (Windows; skipped elsewhere)
 python scripts/font_size.py OUTPUT_DIR [--print-size 48x36in] [--preset NAME]
@@ -69,12 +76,15 @@ any context rubric. For each one:
 
 1. Read `OUTPUT_DIR/outline.md`, the text of every slide with hidden slides marked. Look at a few
    page images in `OUTPUT_DIR/pages/` where layout or emphasis matters: the title slide, any
-   summary or conclusion slides, and slides whose role is unclear from the text.
+   summary or conclusion slides, and slides whose role is unclear from the text. For a poster,
+   look at the whole page image, then zoom into its sections as needed.
 2. **Key ideas (for CN-1).** Infer the 2–5 key ideas from the abstract or objectives if given,
    otherwise from the content. If you can't identify them confidently, say so: that is itself a
    finding.
 3. Choose the level whose description in the rubric fits best. Use `high` confidence only when
-   the evidence is clear on several slides. Ignore hidden slides.
+   the evidence is clear on several slides. Ignore hidden slides. In `pages`, list at most 5
+   slides that show the issue best: each listed slide gets the judgment's note in the marked
+   copy, so a long list repeats it everywhere.
 4. Write the result as `OUTPUT_DIR/judgments.json`:
 
 ```json
@@ -110,7 +120,10 @@ for experts, or when defined. For second-language readers, idioms and phrasal ve
 images). These point to slides to look at; they aren't limits. Look at their page images. Ask:
 does each slide make one point? Would the audience read instead of listen? Is there decoration
 that competes with the content? A dense slide meant as a handout or reference is less of a problem
-than a dense slide shown while speaking.
+than a dense slide shown while speaking. For a poster, reading is the point: ask whether each
+section makes one point a passer-by can take in, not whether people would read instead of listen;
+the word and line hints are for slides and are empty for posters. `hints.covered_text` lists
+text hidden under shapes (often titles), which a screen reader still reads.
 
 **Data graphics (for DG-1).** Look at slides with charts or tables: `layout.json` → `hints.charts`
 (chart type, 3-D, title, legend, axis titles, data labels, `value_axis_min`: a set minimum
@@ -145,7 +158,8 @@ Both scripts print the path they wrote. If one says it replaced an earlier file 
 review of the same deck), tell the user. A re-review starts with "Changes since the last review"
 (from data hidden in the earlier `DECK-review.md`): lead with that when you summarize.
 
-Show the user the contents of `OUTPUT_DIR/scorecard.md`. Then briefly offer details on any issue,
+Show the user the contents of `OUTPUT_DIR/scorecard.md` (the same text as `DECK-review.md`). If it
+is long, show the score table and the top issues, and point to the file for the rest. Then briefly offer details on any issue,
 e.g. which slides are affected (`font_size.json` → `findings[].units`). Don't add rewrites.
 `scorecard.py` and `annotate.py` save the results next to the reviewed file, where the user will
 look: `DECK-review.md` (this scorecard) and `DECK-marked.pdf` (path in `marked.json`). Tell the
@@ -153,7 +167,8 @@ user both paths. The marked copy has one page per slide, so page numbers match t
 boxes at each measured issue, notes printed below each marked slide (including judged issues on the
 slides you named), and "Review notes" by slide at the end. They can keep it open beside the deck while fixing it. If the user prefers another
 folder, or the deck's folder can't be written, pass `--dest DIR` to both scripts. To show a page in
-chat, run `annotate.py` with `--png` and show `OUTPUT_DIR/marked/pNNN.png`.
+chat, pass `--png` to `annotate.py` (on its first run, or it will report replacing its own copy)
+and show `OUTPUT_DIR/marked/pNNN.png`.
 
 ## Rules
 

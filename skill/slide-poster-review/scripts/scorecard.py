@@ -27,7 +27,7 @@ Writes OUTPUT_DIR/scorecard.md (for people) and scorecard.json, and copies the .
 reviewed file as DECK-review.md (--dest to change).
 Scores: an item has a level 1-4. A section's score is the weighted average of its assessed items'
 levels; the overall score is the weighted average of assessed sections. Issues are ranked by
-section weight x item's share of its section x (4 - level), then by how many slides are affected.
+level (worst first), then section weight x item's share of its section, then how many slides are affected.
 """
 from __future__ import annotations
 
@@ -119,6 +119,20 @@ def _read(path: Path) -> dict | None:
         return None
 
 
+def not_applicable(out_dir: Path, items: dict, manifest: dict) -> dict:
+    """Measured items a script ran for but couldn't apply, with why: {id: (name, reason)}."""
+    kind = manifest.get("kind_guess", "slides")
+    pptx = bool((_read(out_dir / "text.json") or {}).get("pptx"))
+    out = {}
+    for measure_file in MEASURE_FILES:
+        for iid, it in ((_read(out_dir / measure_file) or {}).get("items") or {}).items():
+            if it.get("level") is None and iid in items:
+                why = ("needs the .pptx" if measure_file == "accessibility.json" and not pptx
+                       else "not measured for posters" if kind == "poster" else "nothing to measure in this file")
+                out[iid] = (items[iid]["name"], why)
+    return out
+
+
 def collect_results(out_dir: Path, items: dict) -> tuple[dict, list, dict | None]:
     """{item id: result}, notes about inputs, judgments (or None)."""
     results, problems = {}, []
@@ -148,7 +162,8 @@ def collect_results(out_dir: Path, items: dict) -> tuple[dict, list, dict | None
         pages = j.get("pages") or []
         details = j.get("details") or ""
         if pages:
-            details = (details + " " if details else "") + f"For example: slide{'s' if len(pages) > 1 else ''} " + \
+            word = "slide" if (_read(out_dir / "manifest.json") or {}).get("kind_guess", "slides") == "slides" else "poster"
+            details = (details + " " if details else "") + f"For example: {word}{'s' if len(pages) > 1 else ''} " + \
                 ", ".join(map(str, pages[:5])) + "."
         results[iid] = {"level": j["level"], "confidence": j.get("confidence", "medium"),
                         "headline": j.get("headline"), "details": details or None,
@@ -194,7 +209,7 @@ def score(sections: dict, items: dict, results: dict) -> dict:
                                "confidence": r["confidence"], "headline": r["headline"],
                                "details": r.get("details"), "importance": round(importance, 3),
                                "count": r.get("count", 0)})
-    issues.sort(key=lambda x: (-x["importance"], -x["count"]))
+    issues.sort(key=lambda x: (x["level"], -x["importance"], -x["count"]))  # D31: worst level first
     assessed = sum(len(r["items"]) for r in rows)
     return {"overall": round(total / total_w, 1) if total_w else None,
             "items_assessed": assessed,
@@ -254,9 +269,14 @@ def render_markdown(src_name: str, context: str, sc: dict, notices: list, judgme
     L.append(f"4 is best. Section and overall scores are weighted averages; "
              f"{sc['items_assessed']} of {sc['items_total']} rubric items assessed.")
     if sc["not_assessed_sections"] or sc["not_assessed_items"]:
-        names = [i["name"] for i in sc["not_assessed_items"]]
-        L += ["", "**Not assessed yet:** " + "; ".join(
-            [", ".join(sc["not_assessed_sections"])] + ([f"items: {', '.join(names)}"] if names else []))]
+        na = sc.get("not_applicable") or {}
+        names = [i["name"] for i in sc["not_assessed_items"] if i["id"] not in na]
+        parts = [", ".join(sc["not_assessed_sections"])] if sc["not_assessed_sections"] else []
+        parts += [f"items: {', '.join(names)}"] if names else []
+        if parts:
+            L += ["", "**Not assessed yet:** " + "; ".join(parts)]
+        if na:
+            L += ["", "**Not measured for this file:** " + "; ".join(f"{n} ({why})" for n, why in na.values())]
     if judgments and judgments.get("key_ideas") is not None:
         ki = judgments["key_ideas"]
         L += ["", "**Key ideas (as inferred from the content):**"]
@@ -343,6 +363,7 @@ def build(out_dir: Path, extra_rubrics: list[Path] = (), dest: Path | None = Non
     sections, items = load_rubric(extra_rubrics)
     results, problems, judgments = collect_results(out_dir, items)
     sc = score(sections, items, results)
+    sc["not_applicable"] = not_applicable(out_dir, items, manifest)
     fs = _read(out_dir / "font_size.json")
     notices = list(manifest.get("notices", []))
     for measure_file in MEASURE_FILES:

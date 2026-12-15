@@ -50,7 +50,7 @@ COLOR_FACTOR = 21 / 16   # MIL-STD-1472F: colored characters 21' minimum vs 16'
 COLOR_CHROMA = 20        # CIELAB chroma above this counts as colored text
 # Image credits and source links (D18): for attribution in the file, not for reading when
 # projected, so not scored for size or contrast; counted in a notice instead.
-CREDIT = re.compile(r"^\s*(https?://|www\.)\S+\s*$|\b(image|photo|picture|icon|clip ?art)s?\s*(credit|source|by|from)?\s*:"
+CREDIT = re.compile(r"^\s*(https?://|www\.|doi:\s*)\S+\s*$|\b(image|photo|picture|icon|clip ?art)s?\s*(credit|source|by|from)?\s*:"
                     r"|\b(photo|image|picture) by\b|\bcredit:|\bcc[ -]?by\b|creative commons|wikimedia|unsplash"
                     r"|pixabay|flickr|shutterstock|getty ?images|©", re.I)
 CITATION = re.compile(r"https?://|www\.|doi:|\b(source|image|photo|credit)s?:|\bet al\.|\((19|20)\d\d[a-z]?\)",
@@ -501,6 +501,10 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                     else f"{round(worst['size_pt'] * 2) / 2:g} pt {worst['font']}")
             colored_note = (f", colored {worst['color']}, so rated as {worst['effective_arcmin']:.1f}′"
                             if worst.get("colored") else "")
+            n_hard = sum(1 for u in low if u[role]["level"] == 1)
+            if n_hard:
+                headline = headline[:-1] + (f"; on {n_hard} of them it is hard to read at all (Level 1)."
+                                            if n_hard != n_low else "; it is hard to read at all (Level 1).")
             details = (f"Smallest text is in {what}. For example: {examples}. Smallest: "
                        f"{size} ({worst['arcmin']:.1f}′{colored_note}, \"{worst['text'][:40]}\").")
             details += footer_sentence(low_foot, "is small too")
@@ -538,8 +542,8 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
                         "message": f"{len(small)} image credit{'s' if len(small) != 1 else ''} or source link{'s' if len(small) != 1 else ''} on {len(pages_c)} "
                                    f"{('slide' if kind == 'slides' else 'page') + ('s' if len(pages_c) != 1 else '')} are small (smallest "
                                    f"{r0['size_pt']:g} pt, \"{r0['text'][:40]}\" on {pg0}). They weren't "
-                                   "scored: they are fine for attribution in the file, but unreadable when "
-                                   "projected.", "advice": None})
+                                   "scored: they are for attribution, not for reading "
+                                   + ("when projected." if kind == "slides" else "from a distance."), "advice": None})
     notices += ocr_notices(ocr, "slide" if kind == "slides" else "poster")
 
     result = {

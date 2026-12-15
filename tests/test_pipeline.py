@@ -241,9 +241,10 @@ def _without_ocr(src, tmp_path):
 def test_poster_font_size(posters_out, tmp_path):
     posters_out = _without_ocr(posters_out, tmp_path)
     full = load(font_size.measure(posters_out).parent, "font_size.json")
-    assert full["items"]["FS-1"]["level"] == 3 and [f["id"] for f in full["findings"]] == ["FS-2"]
-    # FS-2: blue hyperlinked citations at 36 pt (18.4') count as 14' because they are colored
-    assert "colored #0563c1" in full["findings"][0]["details"]
+    assert full["items"]["FS-1"]["level"] == 3
+    # The blue 36 pt DOI and URL lines are source links (D18): noted once, not scored.
+    assert "FS-2" not in [f["id"] for f in full["findings"]]
+    assert any(n["code"] == "FS-CREDITS" for n in full["notices"])
     assert any(n["code"] == "FS-PRINT-SIZE" for n in full["notices"])
     # Printing at 3/4 size makes text smaller: some blocks drop below L3.
     small = load(font_size.measure(posters_out, print_size="36x27in").parent, "font_size.json")
@@ -381,7 +382,7 @@ def test_scoring_math():
     assert sc["sections"][0]["score"] == 1.8           # (3*2 + 1*1) / 4 = 1.75
     assert sc["overall"] == pytest.approx((3 * 1.75 + 1 * 4) / 4, abs=0.05)
     assert sc["not_assessed_sections"] == ["C"]
-    assert [i["id"] for i in sc["issues"]] == ["a1", "a2"]  # 3*3/4*2=4.5 > 3*1/4*3=2.25
+    assert [i["id"] for i in sc["issues"]] == ["a2", "a1"]  # D31: worst level first (a2 is Level 1)
 
 
 def test_scorecard_with_judgment(ael_pptx, tmp_path):
@@ -397,7 +398,7 @@ def test_scorecard_with_judgment(ael_pptx, tmp_path):
     assert "| **Text size** | **1.8** |" in md
     assert "| &emsp;Body text size | 2 |" in md
     assert "| **Content** (judged) | **3.0** |" in md
-    assert "1. **Body text size** (2 of 4, high confidence):" in md  # names, not just IDs
+    assert "**Body text size** (2 of 4, high confidence):" in md  # names, not just IDs
     assert "For example: slides 90, 95." in md
     assert "'FS-1' is not a judged item" in md  # agent can't override measured items
     assert "Active learning beats lecture" in md
@@ -817,6 +818,44 @@ def test_review_compares_with_last_review(generated, tmp_path):
     assert "| Alt text for graphics | 1 | 2 |" in second and "**Fixed:** Old problem." in second
     assert second.index("Changes since") < second.index("## Issues")
     assert review.read_text(encoding="utf-8").count(scorecard.DATA_TAG) == 1
+
+
+def test_split_and_skip(generated, tmp_path):
+    """D30: a file of several posters splits into one file per poster; D34: --skip marks pages hidden."""
+    import shutil
+    import split_pages
+    from pptx import Presentation
+    src = ROOT / ".cache" / "test-decks" / "flaws-structure.pptx"
+    parts = split_pages.split(src, tmp_path, {2, 3})
+    assert [p.name for p in parts] == ["flaws-structure - poster 2.pptx", "flaws-structure - poster 3.pptx"]
+    assert [len(Presentation(str(p)).slides) for p in parts] == [1, 1]
+    assert Presentation(str(parts[0])).slides[0].shapes.title.text.startswith("Control")
+    d, _ = generated["flaws-structure.pptx"]
+    pdf_parts = split_pages.split(d / "source.pdf", tmp_path / "pdf", {1})
+    import pymupdf
+    assert pymupdf.open(pdf_parts[0]).page_count == 1
+    assert render.parse_pages("1,3-5, 9") == {1, 3, 4, 5, 9}
+    work = tmp_path / "work"
+    shutil.copytree(d, work)
+    render.mark_skipped(work, "2-3")
+    m = load(work, "manifest.json")
+    assert [p["hidden"] for p in m["pages"][:4]] == [False, True, True, False] and m["skipped_by_user"] == [2, 3]
+    render.mark_skipped(work, None)  # a later run without --skip clears the user's marks
+    assert not any(load(work, "manifest.json")["pages"][k]["hidden"] for k in (1, 2))
+
+
+def test_posters_not_applicable_and_no_strip(generated, tmp_path):
+    """Items that don't apply to posters are named with a reason (not a stray separator); poster
+    pages keep their size in the marked copy (D33)."""
+    import pymupdf
+    d, _ = generated["flaws-poster.pptx"]
+    md = scorecard.build(d).read_text(encoding="utf-8")
+    assert "**Not measured for this file:**" in md and "Titles stand out (not measured for posters)" in md
+    assert "**Not assessed yet:** ;" not in md
+    marked = load(Path(annotate.annotate(d, dest=tmp_path).parent), "marked.json")
+    doc = pymupdf.open(tmp_path / marked["pdf"])
+    src = pymupdf.open(d / "source.pdf")
+    assert doc[0].rect == src[0].rect
 
 
 def test_chart_hints_for_data_graphics(generated):

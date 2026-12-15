@@ -47,8 +47,17 @@ def _page_of(u) -> int:
 
 
 def _short(t: str, n: int = 50) -> str:
+    """At most n characters, cut at a word boundary."""
     t = re.sub(r"\s+", " ", t or "").strip()
-    return t if len(t) <= n else t[: n - 1] + "…"
+    if len(t) <= n:
+        return t
+    cut = t[: n - 1]
+    return (cut.rsplit(" ", 1)[0] if " " in cut[n // 2:] else cut).rstrip(" ,;:") + "…"
+
+
+def _useful(q: str) -> bool:
+    """A quote worth showing: at least 3 letters or digits ("a." and "b." aren't)."""
+    return len(re.sub(r"[\W_]", "", q or "")) >= 3
 
 
 def _merge_lines(spans: list[dict]) -> list[dict]:
@@ -108,7 +117,8 @@ def _group_figures(out_dir: Path, boxes: dict) -> None:
                 hit = [b for b in bs if b["id"] == iid and inside(b) and not b.get("figure")]
                 if len(hit) < 2:
                     continue
-                quotes = list(dict.fromkeys(b["quote"] for b in hit))
+                quotes = list(dict.fromkeys(b["quote"] for b in hit if _useful(b["quote"])))
+                quotes = quotes or list(dict.fromkeys(b["quote"] for b in hit))
                 what = "small text" if iid.startswith("FS") else "low contrast"
                 merged = {"bbox": list(fr), "level": min(b["level"] for b in hit), "id": iid, "figure": True,
                           "what": f"{what} in a picture or chart, {len(hit)} places, for example",
@@ -179,8 +189,9 @@ def collect(out_dir: Path) -> tuple[dict, dict]:
                     continue
                 u = unit_by[m].get(page, {})
                 text = _detail(f["id"], u, page, r)
+                deck_level = ((r.get("items") or {}).get(f["id"]) or {}).get("level") or f["level"]
                 if text:  # D23: a slide note only when there is something specific to say about the slide
-                    notes[page].append({"id": f["id"], "level": f["level"], "text": text})
+                    notes[page].append({"id": f["id"], "level": deck_level, "text": text})
     # D22: judged items (judgments.json), on the slides each judgment names
     for it in (_read(out_dir / "judgments.json") or {}).get("items", []):
         for page in sorted(set(it.get("pages") or [])):
@@ -336,9 +347,11 @@ def draw_boxes(page, shown: list, H: float, layer: int) -> None:
         page.draw_rect(r, color=col, width=lw, oc=layer)
         tw = pymupdf.get_text_length(str(n), fontname="hebo", fontsize=fsize) + 0.8 * fsize
         th = fsize * 1.4
-        bx, by = r.x0, max(0, r.y0 - th)
+        # The number goes left of the box's top corner (text above the box stays readable); above
+        # the box only if there is no room on the left.
+        bx, by = (r.x0 - tw - lw, r.y0) if r.x0 - tw - lw >= 0 else (r.x0, max(0, r.y0 - th))
         while any(bx < t[2] and bx + tw > t[0] and by < t[3] and by + th > t[1] for t in tags):
-            bx += tw + lw  # don't hide another place's number
+            by += th + lw  # don't hide another place's number
         tags.append((bx, by, bx + tw, by + th))
         page.draw_rect((bx, by, bx + tw, by + th), color=None, fill=col, oc=layer)
         page.insert_text((bx + 0.4 * fsize, by + 1.05 * fsize), str(n), fontname="hebo", fontsize=fsize,
@@ -376,6 +389,12 @@ def build_pdf(src, manifest: dict, boxes: dict, notes: dict, names: dict, title:
             out.insert_pdf(src, from_page=i - 1, to_page=i - 1)
             continue
         shown, lines = page_lines(boxes.get(i, []), notes.get(i, []), names)
+        if manifest.get("kind_guess") == "poster":  # D33: posters keep their size; notes go at the end
+            out.insert_pdf(src, from_page=i - 1, to_page=i - 1)
+            draw_boxes(out[-1], shown, H, layer)
+            summary.append({"page": i, "boxes": len(_places(boxes.get(i, []))), "lines": lines,
+                            "items": sorted({b["id"] for b in boxes.get(i, [])} | {n["id"] for n in notes.get(i, [])})})
+            continue
         size = max(9.0, H * NOTE_SIZE)
         margin = size * 1.2
         strip = _strip_height(lines, size, W - 2 * margin)
@@ -395,7 +414,7 @@ def build_pdf(src, manifest: dict, boxes: dict, notes: dict, names: dict, title:
 
 
 def _unit(manifest: dict) -> str:
-    return "slide" if manifest.get("kind_guess", "slides") == "slides" else "page"
+    return "slide" if manifest.get("kind_guess", "slides") == "slides" else "poster"
 
 
 def _summary_pages(out, summary: list, manifest: dict, title: str, size_rect) -> None:
@@ -417,9 +436,11 @@ def _summary_pages(out, summary: list, manifest: dict, title: str, size_rect) ->
     new_page()
     page.insert_text((margin, y), _plain(f"Review notes: {title}"), fontname="hebo", fontsize=size * 1.4, color=TEXT)
     y += lh * 1.6
-    for line in _wrap(f"{len(summary)} {_unit(manifest)}s have measured issues. Page numbers above match the "
-                      f"{_unit(manifest)} numbers; numbers in the notes refer to the numbered boxes on each "
-                      f"{_unit(manifest)}. Each heading links to its {_unit(manifest)}.", size, W - 2 * margin):
+    u = _unit(manifest)
+    for line in _wrap(f"{len(summary)} {u}{'s have' if len(summary) != 1 else ' has'} issues. The pages before "
+                      f"these notes are the {u}s, in order, so page numbers match {u} numbers. Numbers in the "
+                      f"notes refer to the numbered boxes on each {u}. Each heading links to its {u}.",
+                      size, W - 2 * margin):
         page.insert_text((margin, y), line, fontname="helv", fontsize=size, color=TEXT)
         y += lh
     y += lh * 0.5

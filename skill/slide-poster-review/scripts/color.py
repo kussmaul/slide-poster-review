@@ -447,10 +447,19 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
                          "details": details, "summary": f"{iid}: {headline} {details}",
                          "units": [u["page"] for u in low]})
     findings.sort(key=lambda f: (f["level"], -f["count"]))
+    notices = []
+    photo_pages = [u["page"] for u in units if not u["hidden"] and u["CO-1"]["photos_skipped"]]
+    if photo_pages:
+        word = "slides" if kind == "slides" else "pages"
+        notices.append({"code": "CO-PHOTOS", "level": "info",
+                        "message": f"Pictures that look like photos weren't checked for color on {word} "
+                                   f"{', '.join(map(str, photo_pages[:8]))}{'…' if len(photo_pages) > 8 else ''}. "
+                                   "Charts pasted as pictures (e.g. exported plots) can look like photos.",
+                        "advice": "Check the colors of any such charts by eye."})
     result = {"measure": "color", "kind": kind,
               "thresholds": {"distinct_de": DISTINCT_DE, "confuse_de": CONFUSE_DE,
                              "emphasis_de": EMPH_DE, "min_area": MIN_AREA, "moderate": MODERATE},
-              "items": items, "findings": findings, "notices": [], "units": units}
+              "items": items, "findings": findings, "notices": notices, "units": units}
     path = out_dir / "color.json"
     path.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     return path

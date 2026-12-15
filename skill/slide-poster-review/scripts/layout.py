@@ -442,8 +442,9 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
         items["LY-5"] = {"level": None, "units": len(bullet_sizes)}
 
     hints = {"covered_text": [{"page": u["page"], "text": c["text"]} for u in scored for c in u["LY-1"]["covered"]],
-             "slides_over_40_words": [u["page"] for u in scored if u["hints"]["body_words"] > 40],
-             "slides_over_6_lines": [u["page"] for u in scored if u["hints"]["body_lines"] > 6],
+             # Thresholds for slides; a poster always exceeds them, so they'd point nowhere.
+             "slides_over_40_words": [u["page"] for u in scored if u["hints"]["body_words"] > 40] if kind == "slides" else [],
+             "slides_over_6_lines": [u["page"] for u in scored if u["hints"]["body_lines"] > 6] if kind == "slides" else [],
              "charts": [{"page": u["page"], **c} for u in scored for c in u["hints"]["charts"] if c],
              "median_body_words": sorted(u["hints"]["body_words"] for u in scored)[len(scored) // 2] if scored else 0}
     if not pptx:

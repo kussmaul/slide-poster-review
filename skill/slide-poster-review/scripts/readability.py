@@ -398,6 +398,7 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
     name_like: set = set()   # capitalized mid-sentence in ordinary text: evidence of a name
     all_text = []
     def_page: dict[str, int] = {}   # acronym -> first page that spells it out
+    def_pages: dict = defaultdict(set)  # acronym -> every page that spells it out (posters stand alone)
     for p in text["pages"]:
         segs = segments(p)
         page = {"page": p["index"], "hidden": hidden.get(p["index"], False), "segments": segs}
@@ -406,6 +407,7 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
             continue
         for acr in defined_acronyms("\n".join(seg["text"] for seg in segs)):
             def_page.setdefault(acr, p["index"])
+            def_pages[acr].add(p["index"])
         for seg in segs:
             all_text.append(seg["text"])
             abbrevs.update(m.lower() for m in re.findall(r"\b([A-Z][a-z]{1,5}|[a-z]{2,4})\.(?=[\s,;:)]|$)", seg["text"])
@@ -436,6 +438,9 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
                 "longest_segment": 0}
         for seg in page["segments"]:
             shouting = seg["text"] == seg["text"].upper()
+            # A reference-list entry (a year and several commas): journal and venue acronyms aren't
+            # the speaker's terms.
+            reference = bool(re.search(r"\b(19|20)\d\d\b", seg["text"])) and seg["text"].count(",") >= 2
             seg_toks = tokens(seg["text"])
             unit["longest_segment"] = max(unit["longest_segment"], len(seg_toks))
             for sent in sentences(seg["text"]):
@@ -457,7 +462,7 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
                     common_hits += low in COMMON_EN
                     if t[0].isdigit():
                         continue
-                    if not shouting and ACRONYM.match(t) and len(t) <= 8:
+                    if not shouting and not reference and ACRONYM.match(t) and len(t) <= 8:
                         acr = t[:-1] if t.endswith("s") and t[:-1].isupper() else t
                         if acr in LIST_ACRONYMS or acr in COMMON_ACRONYMS or ROMAN.match(acr):
                             continue
@@ -582,6 +587,9 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
                 for a, v in sorted(acronyms.items(), key=lambda kv: kv[1]["pages"][0])]
     for a in acr_list:
         a["late"] = bool(a["defined"] and a["defined_page"] and a["defined_page"] > a["first_page"])
+        if kind == "poster":  # each poster is read on its own: spelled out on every poster that uses it
+            a["defined"] = all(pg in def_pages[a["acronym"]] for pg in a["pages"])
+            a["late"] = False
     never = [a for a in acr_list if not a["defined"]]
     late = [a for a in acr_list if a["late"]]
     undefined = never + late

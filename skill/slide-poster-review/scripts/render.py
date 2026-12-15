@@ -488,6 +488,36 @@ def render(src: Path, out_root: Path, dpi: int = 150, max_px: int = 8000,
     return out_dir
 
 
+def parse_pages(spec: str | None) -> set[int]:
+    """'1,2,5-7' -> {1, 2, 5, 6, 7}."""
+    out: set[int] = set()
+    for part in (spec or "").replace(" ", "").split(","):
+        if "-" in part:
+            a, b = part.split("-", 1)
+            out.update(range(int(a), int(b) + 1))
+        elif part:
+            out.add(int(part))
+    return out
+
+
+def mark_skipped(out_dir: Path, spec: str | None) -> None:
+    """D34: mark pages the user says are skipped as hidden in manifest.json (every measure then
+    leaves them out, as for hidden .pptx slides). Without --skip, earlier user marks are cleared."""
+    path = out_dir / "manifest.json"
+    m = json.loads(path.read_text(encoding="utf-8"))
+    skip = parse_pages(spec)
+    prev = set(m.get("skipped_by_user") or [])
+    for p in m["pages"]:
+        if p["index"] in skip:
+            p["hidden"] = True
+        elif p["index"] in prev:
+            p["hidden"] = False
+    m["skipped_by_user"] = sorted(skip)
+    if skip:
+        m["hidden_flags_known"] = True
+    path.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("input", type=Path)
@@ -496,12 +526,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-px", type=int, default=8000, help="cap on the longest image side")
     ap.add_argument("--backend", choices=["auto", "powerpoint", "libreoffice"], default="auto")
     ap.add_argument("--force", action="store_true", help="re-render even if a matching render exists")
+    ap.add_argument("--skip", help="pages the user skips when presenting, e.g. 1,2 or 1-3 (treated as hidden; "
+                                   "for PDFs, which can't mark skipped slides)")
     a = ap.parse_args(argv)
     try:
         out = render(a.input, a.out, a.dpi, a.max_px, a.backend, a.force)
     except RenderError as e:
         print(f"error: {e}", file=sys.stderr)
         return e.code
+    mark_skipped(out, a.skip)
     print(out)
     for n in json.loads((out / "manifest.json").read_text(encoding="utf-8"))["notices"]:
         advice = f" {n['advice']}" if n["advice"] else ""
