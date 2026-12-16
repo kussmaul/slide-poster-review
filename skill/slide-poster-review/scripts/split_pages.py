@@ -9,6 +9,7 @@ OUT/split/STEM - poster N.pptx (or .pdf) and prints one path per line. For a .pp
 slides are removed from a copy; nothing else in the file changes.
 """
 from __future__ import annotations
+import deps  # noqa: F401  (first: a missing package prints how to install it)
 
 import argparse
 import sys

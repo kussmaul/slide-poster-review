@@ -52,6 +52,7 @@ Audience (from intake) sets the RD-1 target level: general = B2 (default), l2 = 
 English as a second language), experts = C2 (only words in neither list count).
 """
 from __future__ import annotations
+import deps  # noqa: F401  (first: a missing package prints how to install it)
 
 import argparse
 import csv
@@ -60,6 +61,8 @@ import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+
+from units import Units
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import font_size as fs  # noqa: E402  (roles, kinds, item percentile)
@@ -96,6 +99,8 @@ FLESCH = {"en": (206.835, 1.015, 84.6, "Flesch Reading Ease"),
           "ru": (206.835, 1.3, 60.1, "Flesch (Oborneva)")}
 VOWELS = {"en": "aeiouy", "de": "aeiouyäöü", "es": "aeiouáéíóúü", "fr": "aeiouyàâéèêëîïôûùü",
           "it": "aeiouàèéìíòóù", "nl": "aeiouy", "ru": "аеёиоуыэюя"}
+HINT_ONLY_FOR_EXPERTS = ("RD-1", "RD-3")  # D38: not scored for experts; their hints feed RD-4
+
 COMMON_EN = {"the", "and", "of", "to", "a", "in", "is", "for", "that", "with", "on", "are", "be",
              "this", "it", "as", "or", "you", "your", "can", "how", "what", "we", "by", "an"}
 
@@ -364,11 +369,6 @@ def _level(value: float, bounds: tuple, higher_is_better: bool) -> int:
     return level
 
 
-def _where(pages: list[int], kind: str) -> str:
-    word = ("slide", "slides") if kind == "slides" else ("page", "pages")
-    return f"{word[len(pages) != 1]} " + ", ".join(map(str, pages[:3]))
-
-
 def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: str | None = None,
             audience_given: bool = True) -> Path:
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
@@ -431,6 +431,7 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
     phrasal = defaultdict(lambda: {"count": 0, "pages": set(), "rank": None})
     sigs = {"sentences": 0, "words": 0, "syllables": 0}
     common_hits = total_words = 0
+    listed_hits = alpha_words = 0  # words of letters only, and those in the English word list
     units = []
     for page in pages:
         unit = {"page": page["page"], "hidden": page["hidden"], "words": 0, "counted": 0,
@@ -462,6 +463,9 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
                     common_hits += low in COMMON_EN
                     if t[0].isdigit():
                         continue
+                    if low.isalpha():
+                        alpha_words += 1
+                        listed_hits += lookup(low, words) is not None
                     if not shouting and not reference and ACRONYM.match(t) and len(t) <= 8:
                         acr = t[:-1] if t.endswith("s") and t[:-1].isupper() else t
                         if acr in LIST_ACRONYMS or acr in COMMON_ACRONYMS or ROMAN.match(acr):
@@ -512,7 +516,7 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
         units.append(unit)
 
     scored = [u for u in units if not u["hidden"] and u["words"]]
-    unit_word = ("slide", "slides") if kind == "slides" else ("page", "pages")
+    un = Units.of(manifest, kind)
     items, findings = {}, []
 
     # A word in lowercase that is also a name (e.g. "clif" in a transcript, "Clif" elsewhere) is
@@ -547,8 +551,9 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
                           else f"above CEFR {target}, the level for this audience")
             headline = (f"{100 * (1 - coverage):.1f}% of words are {above_what}; comprehension "
                         "needs about 98% known words.")
-            details = (f"Most frequent: {ex}. Most on {_where([u['page'] for u in worst], kind)}. "
-                       "Technical terms the audience knows, or that are defined, are fine.")
+            details = (f"Most frequent: {ex}. "
+                       + ("" if un.single else f"Most on {un.where([u['page'] for u in worst])}. ")
+                       + "Technical terms the audience knows, or that are defined, are fine.")
             findings.append({"id": "RD-1", "level": level, "count": len(worst), "confidence": "medium",
                              "headline": headline, "details": details,
                              "summary": f"RD-1: {headline} {details}", "units": [u["page"] for u in worst]})
@@ -570,11 +575,12 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
         if low:
             n = len(low)
             ex = low[0]
-            headline = (f"{n} {unit_word[n != 1]} {'has' if n == 1 else 'have'} sentences or bullets "
+            headline = (f"{un.count(n)} sentences or bullets "
                         f"over {SENTENCE_BOUNDS[1]} words.")
-            details = (f"For example: {_where(sorted(u['page'] for u in low), kind)}. Longest: "
-                       f"{ex['longest_sentence']} words on {unit_word[0]} {ex['page']} "
-                       f"(\"{ex['longest_text'][:60]}…\").")
+            details = (f"{un.example([u['page'] for u in low])}Longest: "
+                       f"{ex['longest_sentence']} words"
+                       + ("" if un.single else f" on {un.page(ex['page'])}")
+                       + f" (\"{ex['longest_text'][:60]}…\").")
             findings.append({"id": "RD-2", "level": min(u["RD-2"]["level"] for u in low), "count": n,
                              "confidence": "medium", "headline": headline, "details": details,
                              "summary": f"RD-2: {headline} {details}", "units": [u["page"] for u in low]})
@@ -608,11 +614,11 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
             shown = sorted(never, key=lambda a: -a["count"])[:6]
             details = ""
             if shown:
-                details = ("Never spelled out: " + ", ".join(f"{a['acronym']} ({unit_word[0]} {a['first_page']})"
+                details = ("Never spelled out: " + ", ".join(f"{a['acronym']}{un.paren(a['first_page'])}"
                                                              for a in shown) + ". ")
             if late:
                 details += ("Spelled out late: " + ", ".join(
-                    f"{a['acronym']} (used on {unit_word[0]} {a['first_page']}, spelled out on {a['defined_page']})"
+                    f"{a['acronym']} (used on {un.page(a['first_page'])}, spelled out on {a['defined_page']})"
                     for a in late[:6]) + ". ")
             details += "The audience may know some of these."
             findings.append({"id": "RD-3", "level": level, "count": n, "confidence": "medium",
@@ -633,7 +639,10 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
             signals["flesch"] = {"formula": name, "score": round(base - a * wps - b * spw, 1)}
         if english:
             signals["flesch_kincaid_grade"] = round(0.39 * wps + 11.8 * spw - 15.59, 1)
-    if english and total_words >= 50 and common_hits / total_words < 0.08:
+    # Few function words alone isn't enough: posters and labels are telegraphic English. Also require
+    # that most words aren't in the English list.
+    if (english and total_words >= 50 and common_hits / total_words < 0.08
+            and alpha_words and listed_hits / alpha_words < 0.5):
         notices.append({"code": "RD-LANG-GUESS", "level": "warning",
                         "message": "The text may not be English; vocabulary results may be wrong.",
                         "advice": "Give the language, e.g. --lang de."})
@@ -664,6 +673,12 @@ def measure(out_dir: Path, audience: str = "general", lang: str = "en", kind: st
                            for u in sorted(scored, key=lambda u: -u["longest_sentence"])[:10]
                            if u["longest_sentence"] > SENTENCE_BOUNDS[1]],
     }
+    if audience == "experts":  # D38: experts know their field's terms and acronyms; only judgment (RD-4)
+        for iid in HINT_ONLY_FOR_EXPERTS:  # can tell which ones, so these are hints for it, not scores
+            if iid in items:
+                items[iid] = {**items[iid], "measured_level": items[iid].get("level"), "level": None,
+                              "hint_only": "experts"}
+        findings = [f for f in findings if f["id"] not in HINT_ONLY_FOR_EXPERTS]
     findings.sort(key=lambda f: (f["level"], -f["count"]))
     result = {"measure": "readability", "kind": kind, "audience": audience, "target": target, "lang": lang,
               "thresholds": {"coverage": COVERAGE_BOUNDS, "sentence_words": SENTENCE_BOUNDS,
@@ -691,7 +706,10 @@ def main(argv: list[str] | None = None) -> int:
     res = json.loads(path.read_text(encoding="utf-8"))
     for iid, it in res["items"].items():
         extra = it.get("coverage", it.get("level_counts", it.get("undefined", "")))
-        print(f"{iid}: level {it['level']}  {extra}")
+        if it.get("hint_only"):
+            print(f"{iid}: not scored for experts (measured level {it['measured_level']}; a hint for RD-4)  {extra}")
+        else:
+            print(f"{iid}: level {it['level']}  {extra}")
     sig = res["signals"]
     if "flesch" in sig:
         print(f"signals: {sig['flesch']['formula']} {sig['flesch']['score']}, "

@@ -653,7 +653,7 @@ def test_layout_and_accessibility_real_deck(ael_pptx):
 def test_accessibility_needs_pptx(genai_pair):
     acc = load(accessibility.measure(genai_pair["pdf"]).parent, "accessibility.json")
     assert all(it["level"] is None for it in acc["items"].values())
-    assert acc["notices"][0]["code"] == "AC-NO-PPTX"
+    assert not acc["notices"]  # for a PDF, render.py's SRC-PDF note covers this (D37)
 
 
 # ---------- generated decks with known flaws ----------
@@ -856,6 +856,61 @@ def test_posters_not_applicable_and_no_strip(generated, tmp_path):
     doc = pymupdf.open(tmp_path / marked["pdf"])
     src = pymupdf.open(d / "source.pdf")
     assert doc[0].rect == src[0].rect
+    assert doc[-1].rect == pymupdf.Rect(0, 0, *annotate.NOTES_PAGE)  # D36: notes on letter pages
+
+
+def test_units_wording():
+    """D39: one place names the file's parts; a one-page file gets no page references."""
+    from units import Units
+    deck, poster, posters = Units("slides", False), Units("poster", True), Units("poster", False)
+    assert deck.count(1) == "1 slide has" and deck.count(3) == "3 slides have"
+    assert poster.count(1) == "The poster has" and posters.count(2) == "2 posters have"
+    assert deck.example([7, 3, 5, 9]) == "For example: slides 3, 5, 7. " and poster.example([1]) == ""  # first 3 given
+    assert deck.on_count(1) == "On 1 slide" and poster.on_count(1) == "On the poster"
+    assert poster.page(1) == "the poster" and posters.page(2) == "poster 2"
+    assert poster.paren(1) == "" and deck.paren(4) == " (slide 4)"
+    assert poster.on_pages([1]) == "" and posters.on_pages([1, 2]) == " on posters 1, 2"
+    assert Units.of({"kind_guess": "poster", "pages": [{"hidden": False}]}).single
+    assert not Units.of({"kind_guess": "slides", "pages": [{"hidden": False}, {"hidden": True}, {"hidden": False}]}).single
+
+
+def test_source_notice_worded_for_app_and_kind():
+    """D37: one note for a PDF, worded for the app that made it; no hidden slides on a poster."""
+    import pymupdf
+    doc = pymupdf.open()
+    doc.new_page()
+    for producer, app in (("pdfTeX-1.40.29", "latex"), ("Mac OS X 10.15 Quartz PDFContext", "unknown"),
+                          ("Microsoft® PowerPoint® for Microsoft 365", "powerpoint")):
+        doc.set_metadata({"producer": producer})
+        assert render.detect_source_app(Path("x.pdf"), doc)["app"] == app
+    latex = {"app": "latex", "confidence": "high"}
+    [n] = render.source_notices(Path("p.pdf"), latex, ".pdf", "poster")
+    assert "LaTeX" in n["message"] and "Hidden" not in n["message"] and "slide titles" not in n["message"]
+    assert "Review the" not in n["advice"] and "aren't available" in n["advice"]
+    [n] = render.source_notices(Path("d.pdf"), {"app": "unknown", "confidence": "low"}, ".pdf", "slides")
+    assert "Hidden slides" in n["message"] and "slide titles" in n["message"] and ".pptx" in n["advice"]
+
+
+def test_missing_package_message():
+    import deps
+    msg = deps.missing_message("pymupdf.utils")
+    assert "pymupdf" in msg and "-m pip install -r" in msg and str(deps.REQUIREMENTS) in msg
+    assert deps.missing_message("json") is None
+
+
+def test_experts_vocabulary_and_acronyms_are_hints(generated, tmp_path):
+    """D38: for experts, RD-1 and RD-3 aren't scored; their lists stay as hints for RD-4."""
+    import shutil
+    d, _ = generated["flaws-text.pptx"]
+    work = tmp_path / "work"
+    shutil.copytree(d, work)
+    rd = load(readability.measure(work, audience="experts").parent, "readability.json")
+    for iid in ("RD-1", "RD-3"):
+        assert rd["items"][iid]["level"] is None and rd["items"][iid]["hint_only"] == "experts"
+    assert not {f["id"] for f in rd["findings"]} & {"RD-1", "RD-3"}
+    assert rd["hints"]["above_target"] or rd["hints"]["acronyms"]
+    md = scorecard.build(work).read_text(encoding="utf-8")
+    assert "Vocabulary level (for experts, a hint for judging the language)" in md
 
 
 def test_chart_hints_for_data_graphics(generated):

@@ -16,6 +16,7 @@ A previous render of the same input and settings is reused (see cache_key); --fo
 Exit codes: 0 ok, 2 bad input / unsupported, 3 no backend or conversion failed.
 """
 from __future__ import annotations
+import deps  # noqa: F401  (first: a missing package prints how to install it)
 
 import argparse
 import datetime as dt
@@ -36,7 +37,7 @@ PPT_EXTS = {".pptx", ".ppt", ".pptm", ".odp"}
 OUT_OF_SCOPE = {".docx", ".doc", ".odt", ".key"}
 POSTER_MIN_INCHES = 20  # longest side at or above this => guess "poster"
 MANIFEST_VERSION = 1
-RENDER_VERSION = 1  # bump when render output changes, to invalidate cached renders
+RENDER_VERSION = 3  # bump when render output changes, to invalidate cached renders
 
 
 class RenderError(Exception):
@@ -245,7 +246,9 @@ def base_font_name(name: str) -> str:
 # ---------- source app and notices ----------
 
 APP_LABELS = {"google_slides": "Google Slides", "powerpoint": "PowerPoint", "libreoffice": "LibreOffice",
-              "keynote": "Keynote", "canva": "Canva", "unknown": "an unknown app"}
+              "keynote": "Keynote", "canva": "Canva", "latex": "LaTeX", "word": "Microsoft Word",
+              "indesign": "InDesign", "illustrator": "Illustrator", "inkscape": "Inkscape",
+              "affinity": "Affinity", "unknown": "an unknown app"}
 
 
 def detect_source_app(src: Path, doc: pymupdf.Document) -> dict:
@@ -255,9 +258,13 @@ def detect_source_app(src: Path, doc: pymupdf.Document) -> dict:
         tag = f"{md.get('creator') or ''} {md.get('producer') or ''}".strip()
         for needle, app in (("Google", "google_slides"), ("PowerPoint", "powerpoint"),
                             ("LibreOffice", "libreoffice"), ("OpenOffice", "libreoffice"),
-                            ("Keynote", "keynote"), ("Canva", "canva")):
+                            ("Keynote", "keynote"), ("Canva", "canva"),
+                            ("Microsoft® Word", "word"), ("Microsoft Word", "word"), ("InDesign", "indesign"),
+                            ("Illustrator", "illustrator"), ("Inkscape", "inkscape"), ("Affinity", "affinity")):
             if needle.lower() in tag.lower():
                 return {"app": app, "confidence": "high", "evidence": f"PDF creator/producer: {tag}"}
+        if "TeX" in tag:  # pdfTeX, LuaTeX, XeTeX; case-sensitive, so "PDFContext" isn't TeX
+            return {"app": "latex", "confidence": "high", "evidence": f"PDF creator/producer: {tag}"}
         return {"app": "unknown", "confidence": "low", "evidence": f"PDF creator/producer: {tag or '(none)'}"}
     if src.suffix.lower() in {".pptx", ".pptm"}:
         import zipfile
@@ -289,27 +296,40 @@ def notice(code: str, level: str, message: str, advice: str | None = None) -> di
     return {"code": code, "level": level, "message": message, "advice": advice}
 
 
-def source_notices(src: Path, source: dict, ext: str) -> list[dict]:
+# What a PDF made by each app can't show, and how to get a file that can (D37: one note, worded for the app).
+NATIVE_ADVICE = {
+    "google_slides": "In Google Slides, use File > Download > Microsoft PowerPoint (.pptx), and review that.",
+    "powerpoint": "Review the original .pptx file.",
+    "keynote": "In Keynote, use File > Export To > PowerPoint, and review that .pptx.",
+    "canva": "In Canva, use Share > Download > PowerPoint (PPTX), and review that.",
+    "libreoffice": "Review the original file (.pptx or .odp).",
+    "unknown": "If it was made in PowerPoint, Google Slides, or Keynote, review a .pptx export instead.",
+}  # other apps (LaTeX, Word, InDesign, ...): no reviewable source, so the advice says so
+
+
+def source_notices(src: Path, source: dict, ext: str, kind: str = "slides") -> list[dict]:
     app, name = source["app"], src.name
     label = APP_LABELS.get(app, app)
-    seems = "was" if source["confidence"] == "high" else "appears to be"
+    seems = "was" if source["confidence"] == "high" else "appears to have been"
     out = []
     if ext == ".pdf":
-        if app == "google_slides":
-            skipped = "Skipped slides are included but can't be identified"
-            native = "In Google Slides, use File > Download > Microsoft PowerPoint (.pptx)."
-        elif app == "powerpoint":
-            skipped = ("Hidden slides can't be identified (PowerPoint usually leaves them out, so "
-                       "page numbers may not match slide numbers)")
-            native = "Provide the original .pptx file."
-        else:
-            skipped = "Hidden slides can't be identified"
-            native = "Provide the original .pptx file, if there is one."
+        missing = (["alt text"] + (["reading order", "slide titles"] if kind == "slides" else [])
+                   + ["chart details (titles and headings are guessed from size and position)"])
+        extra = ""
+        if kind == "slides":
+            extra = {"google_slides": " Skipped slides are included but can't be identified.",
+                     "powerpoint": " Hidden slides can't be identified (PowerPoint usually leaves them out, "
+                                   "so page numbers may not match slide numbers)."}.get(
+                app, " Hidden slides can't be identified.")
+        advice = NATIVE_ADVICE.get(app) or (
+            f"These checks need a .pptx, so they aren't available for a file made with {label}; "
+            f"check {'alt text and reading order' if kind == 'slides' else 'alt text'} by eye if the file "
+            "will be shared.")
         out.append(notice(
             "SRC-PDF", "info",
-            f"{name} {seems} exported from {label} as a PDF. {skipped}, and alt text isn't "
-            "available, so those checks are skipped.",
-            f"For those checks: {native}"))
+            f"{name} {seems} made with {label} and is reviewed as a PDF, so these weren't checked: "
+            + (", ".join(missing[:-1]) + ("," if len(missing) > 2 else "") + f" and {missing[-1]}.") + extra,
+            advice))
     elif app == "google_slides":
         out.append(notice(
             "SRC-GSLIDES-PPTX", "info",
@@ -417,7 +437,6 @@ def render(src: Path, out_root: Path, dpi: int = 150, max_px: int = 8000,
             "Export one slide per page and try again.", 2)
 
     source = detect_source_app(src, doc)
-    notices += source_notices(src, source, ext)
     facts = pptx_slide_facts(src)
     hidden = facts["hidden"] if facts else []
     if facts and len(hidden) != doc.page_count:
@@ -453,6 +472,8 @@ def render(src: Path, out_root: Path, dpi: int = 150, max_px: int = 8000,
         notices.append(notice("PAGE-SIZES", "warning",
                               f"{src.name} has pages in {len(sizes)} different sizes."))
     longest_in = max(max(w, h) for w, h in sizes) / 72
+    kind_guess = "poster" if longest_in >= POSTER_MIN_INCHES else "slides"
+    notices[:0] = source_notices(src, source, ext, kind_guess)
     pdf_fonts = sorted({base_font_name(f[3]) for p in doc for f in p.get_fonts()})
     if facts:
         fonts = font_report(facts["requested_fonts"], pdf_fonts, facts["embedded_fonts"])
@@ -472,7 +493,7 @@ def render(src: Path, out_root: Path, dpi: int = 150, max_px: int = 8000,
         "rendered_at": dt.datetime.now().isoformat(timespec="seconds"),
         "pdf": "source.pdf",
         "page_count": doc.page_count,
-        "kind_guess": "poster" if longest_in >= POSTER_MIN_INCHES else "slides",
+        "kind_guess": kind_guess,
         "requested_dpi": dpi,
         "max_px": max_px,
         "pptx_slide_size_in": [facts["width_in"], facts["height_in"]] if facts else None,

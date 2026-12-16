@@ -20,6 +20,7 @@ cut-off, or overflowing text (LY-1); color-only emphasis below Level 3 (CO-2); p
 alt text (AC-1, .pptx only). No rewrites: the marks show where, not what to write.
 """
 from __future__ import annotations
+import deps  # noqa: F401  (first: a missing package prints how to install it)
 
 import argparse
 import json
@@ -27,6 +28,8 @@ import re
 import sys
 from collections import defaultdict
 from pathlib import Path
+
+from units import Units
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -407,7 +410,7 @@ def build_pdf(src, manifest: dict, boxes: dict, notes: dict, names: dict, title:
         page.draw_rect((0, H, W, H + strip), color=None, fill=(1, 1, 1))
         page.draw_line((0, H), (W, H), color=(0.4, 0.4, 0.4), width=max(0.75, H / 600))
         y = H + margin + 0.4 * size
-        page.insert_text((margin, y), f"Review notes for {_unit(manifest)} {i}", fontname="hebo",
+        page.insert_text((margin, y), f"Review notes for {Units.of(manifest).page(i)}", fontname="hebo",
                          fontsize=size, color=TEXT)
         _write_lines(page, margin, y + size * 1.35, W - 2 * margin, size, lines)
         draw_boxes(page, shown, H, layer)
@@ -415,10 +418,6 @@ def build_pdf(src, manifest: dict, boxes: dict, notes: dict, names: dict, title:
                         "items": sorted({b["id"] for b in boxes.get(i, [])} | {n["id"] for n in notes.get(i, [])})})
     _summary_pages(out, summary, manifest, title, src[0].rect)
     return out, summary
-
-
-def _unit(manifest: dict) -> str:
-    return "slide" if manifest.get("kind_guess", "slides") == "slides" else "poster"
 
 
 def _summary_pages(out, summary: list, manifest: dict, title: str, size_rect) -> None:
@@ -444,8 +443,9 @@ def _summary_pages(out, summary: list, manifest: dict, title: str, size_rect) ->
     new_page()
     page.insert_text((margin, y), _plain(f"Review notes: {title}"), fontname="hebo", fontsize=size * 1.4, color=TEXT)
     y += lh * 1.6
-    u = _unit(manifest)
-    if len(manifest["pages"]) == 1:
+    un = Units.of(manifest)
+    u = un.one
+    if un.single:
         intro = f"Numbers in the notes refer to the numbered boxes on the {u}. The heading links to it."
     else:
         intro = (f"{len(summary)} {u}{'s have' if len(summary) != 1 else ' has'} issues. The pages before "
@@ -459,8 +459,7 @@ def _summary_pages(out, summary: list, manifest: dict, title: str, size_rect) ->
         need = lh * (1 + sum(len(_wrap(t, size, W - 2 * margin - size)) for _, t in rec["lines"]))
         if y + min(need, lh * 3) > H - margin:
             new_page()
-        head = (f"{_unit(manifest).capitalize()} {rec['page']}" if len(manifest["pages"]) > 1
-                else f"The {_unit(manifest)}")
+        head = un.page(rec["page"]).capitalize()
         page.insert_text((margin, y), head, fontname="hebo", fontsize=size, color=(0, 0.2, 0.6))
         hw = pymupdf.get_text_length(head, fontname="hebo", fontsize=size)
         page.insert_link({"kind": pymupdf.LINK_GOTO, "page": rec["page"] - 1,
@@ -482,10 +481,6 @@ def annotate(out_dir: Path, extra_rubrics: list[Path] = (), png: bool = False, d
     _, items = scorecard.load_rubric(extra_rubrics)
     names = {iid: it["name"] for iid, it in items.items()}
     boxes, notes = collect(out_dir)
-    if scorecard.single_page(manifest):
-        for nts in notes.values():
-            for nt in nts:
-                nt["text"] = scorecard.drop_page_refs(nt["text"])
     src = pymupdf.open(out_dir / manifest["pdf"])
     stem = Path(manifest["source"]).stem
     doc, summary = build_pdf(src, manifest, boxes, notes, names, Path(manifest["source"]).name)
@@ -528,8 +523,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     res = json.loads(path.read_text(encoding="utf-8"))
     n = len(res["pages"])
-    unit = ("slide" if manifest.get("kind_guess", "slides") == "slides" else "page") + ("s" if n != 1 else "")
-    print(f"Marked copy: {res['path']} ({n} {unit} marked)"
+    print(f"Marked copy: {res['path']} ({n} {Units.of(manifest).noun(n)} marked)"
           + (" - replaced the previous marked copy" if res.get("replaced") else ""))
     return 0
 

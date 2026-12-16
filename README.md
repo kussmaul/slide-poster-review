@@ -84,7 +84,8 @@ In a cloud sandbox, such as the Claude apps, this may mean PDF input only and no
    | Windows, PowerShell  | `py -m pip install -r         "$HOME\.claude\skills\slide-poster-review\requirements.txt"` |
    | macOS, Linux         | `python3 -m pip install -r         ~/.claude/skills/slide-poster-review/requirements.txt`  |
 
-   A virtual environment works too, if your agent runs Python from it.
+   A virtual environment works too, if your agent runs Python from it. If a script says a package
+   isn't installed, it prints the command to install it for the Python that ran it.
 4. **Start a new session** of your agent, so it finds the new skill.
 
 ## Run a review

@@ -25,6 +25,7 @@ slides and posters: cap height 21.5' (16.7' bold) at the preset's viewing distan
 Roles (body vs. supporting) and units (slides, or text blocks on posters) match font_size.py.
 """
 from __future__ import annotations
+import deps  # noqa: F401  (first: a missing package prints how to install it)
 
 import argparse
 import json
@@ -33,6 +34,8 @@ import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+
+from units import Units
 
 import numpy as np
 import pymupdf
@@ -176,6 +179,7 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     text = json.loads((out_dir / "text.json").read_text(encoding="utf-8"))
     kind = kind or manifest["kind_guess"]
+    un = Units.of(manifest, kind)
     presets = fs.load_presets()
     preset = presets[preset_name] if preset_name else next(
         p for p in presets.values() if p["kind"] == kind and p["default"])
@@ -303,10 +307,6 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
         if not low:
             continue
         worst = low[0][role]["worst"]
-        where = [str(u["page"]) if kind == "slides" else f'poster {u["page"]}' for u in low]
-        sample = list(dict.fromkeys(where))[:3]
-        if kind == "slides":
-            sample.sort(key=int)
         if role == "body":
             kc = Counter(fs.KIND_PLURAL[u[role]["worst"]["kind"]] for u in low)
         else:
@@ -316,8 +316,7 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
         n_low = len(low)
         headline = (f"{n_low} {unit_word[n_low != 1]} {'has' if n_low == 1 else 'have'} {label} "
                     f"with contrast below 4.5:1 (3:1 for large text).")
-        details = (f"Lowest contrast is in {what}. For example: "
-                   f"{('slide ' if len(sample) == 1 else 'slides ') if kind == 'slides' else ''}{', '.join(sample)}. Lowest: "
+        details = (f"Lowest contrast is in {what}. {un.example([u['page'] for u in low])}Lowest: "
                    + (f"about {show_ratio(worst['ratio'])}, text in an image or shape" if worst.get("ocr")
                       else f"{show_ratio(worst['ratio'])}, {worst['fg']} on {worst['bg']}")
                    + f" (\"{worst['text'][:40]}\").")

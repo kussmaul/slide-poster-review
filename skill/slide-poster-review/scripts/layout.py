@@ -36,6 +36,7 @@ LY-5  Body text not shrunk: each slide's main bullet size (most common size of i
 Posters: LY-1 and LY-3 only. Hidden slides are not scored.
 """
 from __future__ import annotations
+import deps  # noqa: F401  (first: a missing package prints how to install it)
 
 import argparse
 import json
@@ -43,6 +44,8 @@ import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+
+from units import Units
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import font_size as fs  # noqa: E402  (roles, kinds, item percentile)
@@ -238,11 +241,6 @@ def _share_level(n: int, total: int, bounds: tuple[float, float, float], one_is_
     return 2 if share <= bounds[2] else 1
 
 
-def _where(pages: list[int], kind: str) -> str:
-    word = ("slide", "slides") if kind == "slides" else ("page", "pages")
-    return f"{word[len(pages) != 1]} " + ", ".join(map(str, pages[:3]))
-
-
 def measure(out_dir: Path, kind: str | None = None) -> Path:
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     text = json.loads((out_dir / "text.json").read_text(encoding="utf-8"))
@@ -256,7 +254,7 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
     doc = pymupdf.open(out_dir / manifest["pdf"])
     fs.assign_roles(text["pages"], kind)
     fs.assign_kinds(text["pages"], pptx)
-    unit_word = ("slide", "slides") if kind == "slides" else ("page", "pages")
+    un = Units.of(manifest, kind)
 
     units, family_chars, titles, bullet_sizes = [], Counter(), [], []
     for p in text["pages"]:
@@ -332,16 +330,15 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
                 else f"\"{ex['text']}\" runs outside its box" if ex["type"] == "overflow"
                 else f"\"{ex['text']}\" is cut off at the edge")
         add_finding("LY-1", level, low,
-                    f"{n} {unit_word[n != 1]} {'has' if n == 1 else 'have'} text that overlaps other text, "
+                    f"{un.count(n)} text that overlaps other text, "
                     "runs outside its box, or runs off the page.",
-                    f"For example: {_where([u['page'] for u in low], kind)}. On {unit_word[0]} "
-                    f"{low[0]['page']}, {what}." + (" Fonts were substituted, so this may differ in the "
+                    f"{un.example([u['page'] for u in low])}On {un.page(low[0]['page'])}, {what}." + (" Fonts were substituted, so this may differ in the "
                                                      "author's fonts." if ly1_conf == "medium" else ""), ly1_conf)
     parked = [u for u in scored if u["LY-1"]["off_page"]]
     if parked:
         notices.append({"code": "LY-OFFPAGE", "level": "info",
-                        "message": f"Text placed entirely off the {unit_word[0]} (not shown or scored) on "
-                                   f"{_where([u['page'] for u in parked], kind)}, e.g. "
+                        "message": f"Text placed entirely off the {un.one} (not shown or scored)"
+                                   f"{un.on_pages([u['page'] for u in parked], 3)}, e.g. "
                                    f"\"{parked[0]['LY-1']['off_page'][0]}\".",
                         "advice": "Check that nothing there was meant to be shown."})
 
@@ -357,9 +354,8 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
         if low:
             n = len(low)
             add_finding("LY-2", min(u["LY-2"]["level"] for u in low), low,
-                        f"On {n} {unit_word[n != 1]}, the title is not clearly larger than the body text.",
-                        f"For example: {_where(sorted(u['page'] for u in low), kind)}. On {unit_word[0]} "
-                        f"{low[0]['page']}, the title is {low[0]['LY-2']['ratio']:.2f}x the size of the "
+                        f"{un.on_count(n)}, the title is not clearly larger than the body text.",
+                        f"{un.example([u['page'] for u in low])}On {un.page(low[0]['page'])}, the title is {low[0]['LY-2']['ratio']:.2f}x the size of the "
                         "largest body text.", conf)
     else:
         items["LY-2"] = {"level": None, "units": 0}
@@ -413,10 +409,10 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
             n = len(off)
             ex = off[0]
             add_finding("LY-4", level, [{"page": o["page"]} for o in off],
-                        f"On {n} {unit_word[n != 1]}, the title's position or size differs from the other "
+                        f"{un.on_count(n)}, the title's position or size differs from the other "
                         "slides with the same layout.",
-                        f"For example: {_where([o['page'] for o in off], kind)} ({', '.join(ex['why'])} on "
-                        f"{unit_word[0]} {ex['page']}).", "medium")
+                        f"For example: {un.where([o['page'] for o in off])} ({', '.join(ex['why'])} on "
+                        f"{un.page(ex['page'])}).", "medium")
     else:
         items["LY-4"] = {"level": None, "units": 0}
 
@@ -435,9 +431,9 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
             n = len(off)
             ex = min(off, key=lambda b: (b["size"], b["page"]))
             add_finding("LY-5", level, [{"page": b["page"]} for b in off],
-                        f"On {n} {unit_word[n != 1]}, the bullet text is much smaller than on the rest of the deck.",
-                        f"For example: {_where([b['page'] for b in off], kind)}. Most slides use {ref:g} pt; "
-                        f"{unit_word[0]} {ex['page']} uses {ex['size']:g} pt (often autofit shrinking a crowded slide).", items["LY-5"]["confidence"])
+                        f"{un.on_count(n)}, the bullet text is much smaller than on the rest of the deck.",
+                        f"{un.example([b['page'] for b in off])}Most slides use {ref:g} pt; "
+                        f"{un.page(ex['page'])} uses {ex['size']:g} pt (often autofit shrinking a crowded slide).", items["LY-5"]["confidence"])
     else:
         items["LY-5"] = {"level": None, "units": len(bullet_sizes)}
 
@@ -447,7 +443,7 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
              "slides_over_6_lines": [u["page"] for u in scored if u["hints"]["body_lines"] > 6] if kind == "slides" else [],
              "charts": [{"page": u["page"], **c} for u in scored for c in u["hints"]["charts"] if c],
              "median_body_words": sorted(u["hints"]["body_words"] for u in scored)[len(scored) // 2] if scored else 0}
-    if not pptx:
+    if not pptx and manifest.get("source_type") != "pdf":  # for a PDF, SRC-PDF says this (D37)
         notices.append({"code": "LY-NO-PPTX", "level": "info",
                         "message": "Without the .pptx, titles are guessed from size and position, and "
                                    "charts can't be inspected.", "advice": None})

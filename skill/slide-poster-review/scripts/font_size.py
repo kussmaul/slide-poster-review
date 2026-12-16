@@ -29,6 +29,7 @@ Hidden slides are measured but not scored. Text inside images or drawn as outlin
 measured here (needs OCR).
 """
 from __future__ import annotations
+import deps  # noqa: F401  (first: a missing package prints how to install it)
 
 import argparse
 import json
@@ -37,6 +38,8 @@ import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+
+from units import Units
 
 SKILL = Path(__file__).resolve().parents[1]
 DEFAULT_CAP_EM = 0.7
@@ -231,7 +234,7 @@ def low_spans(recs: list[dict]) -> list[dict]:
     return [{"text": r["text"][:40], "level": r["level"], "bbox": r["bbox"]} for r in low[:LOW_KEEP]]
 
 
-def ocr_notices(ocr: dict, unit: str) -> list[dict]:
+def ocr_notices(ocr: dict, un: Units) -> list[dict]:
     """Notices about text in images: what OCR found, what it couldn't read, or that it didn't run."""
     if not ocr["available"]:
         why = "OCR isn't available on this computer" if ocr["ran"] else "OCR wasn't run"
@@ -242,15 +245,15 @@ def ocr_notices(ocr: dict, unit: str) -> list[dict]:
     pages = sorted(ocr["words_by_page"])
     if pages:
         out.append({"code": "OCR-FOUND", "level": "info",
-                    "message": f"{ocr['count']} words were found by OCR in images or shapes on {unit}s "
-                               f"{', '.join(map(str, pages[:8]))}{'…' if len(pages) > 8 else ''}. "
+                    "message": f"{ocr['count']} words were found by OCR in images or shapes"
+                               f"{un.on_pages(pages)}. "
                                "Their size and contrast are estimates (medium confidence).",
                     "advice": None})
     if ocr["unread"]:
         up = sorted({u["page"] for u in ocr["unread"]})
         out.append({"code": "OCR-UNREAD", "level": "warning",
                     "message": f"{len(ocr['unread'])} areas look like text drawn as shapes but couldn't be "
-                               f"read, on {unit}s {', '.join(map(str, up[:8]))}.",
+                               f"read{un.on_pages(up)}.",
                     "advice": "Check these by eye; unreadable text may also be hard for viewers."})
     return out
 
@@ -334,6 +337,7 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     text = json.loads((out_dir / "text.json").read_text(encoding="utf-8"))
     kind = kind or manifest["kind_guess"]
+    un = Units.of(manifest, kind)
     presets = load_presets()
     preset = presets[preset_name] if preset_name else next(p for p in presets.values() if p["kind"] == kind and p["default"])
     if preset["kind"] != kind:
@@ -358,8 +362,8 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
         else:
             notices.append({"code": "FS-PRINT-SIZE", "level": "info",
                             "message": f"Print size not given, so the poster is assumed to print at "
-                                       f"its page size ({page0['width_pt'] / 72:.0f} x "
-                                       f"{page0['height_pt'] / 72:.0f} in).",
+                                       f"its page size ({round(page0['width_pt'] / 72, 1):g} x "
+                                       f"{round(page0['height_pt'] / 72, 1):g} in).",
                             "advice": "Give the actual print size for accurate results."})
 
     fonts = text["fonts"]
@@ -480,10 +484,6 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
         if low:
             low.sort(key=lambda u: u[role]["smallest"]["effective_arcmin"])
             worst = low[0][role]["smallest"]
-            where = [str(u["page"]) if kind == "slides" else f'poster {u["page"]}' for u in low]
-            sample = list(dict.fromkeys(where))[:3]
-            if kind == "slides":
-                sample.sort(key=int)
             # Name what is small: supporting text by reason, body text by kind (with counts).
             if role == "supporting":
                 reasons = Counter(u[role]["smallest"]["reason"] for u in low)
@@ -496,7 +496,6 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
             n_low = len(low)
             headline = (f"{n_low} {unit_word[n_low != 1]} {'has' if n_low == 1 else 'have'} "
                         f"{label} smaller than comfortable reading size ({comfy_words}).")
-            examples = (("slide " if len(sample) == 1 else "slides ") if kind == "slides" else "") + ", ".join(sample)
             size = (f"about {worst['size_pt']:g} pt, text in an image or shape" if worst.get("ocr")
                     else f"{round(worst['size_pt'] * 2) / 2:g} pt {worst['font']}")
             colored_note = (f", colored {worst['color']}, so rated as {worst['effective_arcmin']:.1f}′"
@@ -505,7 +504,7 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
             if n_hard:
                 headline = headline[:-1] + (f"; on {n_hard} of them it is hard to read at all (Level 1)."
                                             if n_hard != n_low else "; it is hard to read at all (Level 1).")
-            details = (f"Smallest text is in {what}. For example: {examples}. Smallest: "
+            details = (f"Smallest text is in {what}. {un.example([u['page'] for u in low])}Smallest: "
                        f"{size} ({worst['arcmin']:.1f}′{colored_note}, \"{worst['text'][:40]}\").")
             details += footer_sentence(low_foot, "is small too")
             n_colored = sum(1 for u in low if u[role]["smallest"].get("colored"))
@@ -530,7 +529,7 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
         notices.append({"code": "FS-TINY", "level": "info",
                         "message": f"{len(tiny)} text runs are too small to see at all (under "
                                    f"{INVISIBLE_ARCMIN}′, e.g. {tiny[0][2]:g} pt \"{tiny[0][1]}\") and were "
-                                   f"not scored, on pages {', '.join(map(str, pages_tiny[:5]))}. These "
+                                   f"not scored{un.on_pages(pages_tiny, 5)}. These "
                                    "are often hidden metadata, e.g. from embedded videos.",
                         "advice": "Check that this text isn't meant to be read."})
     shown_credits = [(pg, r) for pg, r in credits if not hidden.get(pg, False)]
@@ -538,13 +537,15 @@ def measure(out_dir: Path, preset_name: str | None = None, kind: str | None = No
     if small:
         pages_c = sorted({pg for pg, _ in small})
         pg0, r0 = min(small, key=lambda x: x[1]["effective_arcmin"])
+        s = "s" if len(small) != 1 else ""
         notices.append({"code": "FS-CREDITS", "level": "info",
-                        "message": f"{len(small)} image credit{'s' if len(small) != 1 else ''} or source link{'s' if len(small) != 1 else ''} on {len(pages_c)} "
-                                   f"{('slide' if kind == 'slides' else 'page') + ('s' if len(pages_c) != 1 else '')} are small (smallest "
-                                   f"{r0['size_pt']:g} pt, \"{r0['text'][:40]}\" on {pg0}). They weren't "
+                        "message": f"{len(small)} image credit{s} or source link{s}"
+                                   + ("" if un.single else f" on {len(pages_c)} {un.noun(len(pages_c))}")
+                                   + f" {'is' if len(small) == 1 else 'are'} small (smallest "
+                                   f"{r0['size_pt']:g} pt, \"{r0['text'][:40]}\"{'' if un.single else ' on ' + un.page(pg0)}). They weren't "
                                    "scored: they are for attribution, not for reading "
                                    + ("when projected." if kind == "slides" else "from a distance."), "advice": None})
-    notices += ocr_notices(ocr, "slide" if kind == "slides" else "poster")
+    notices += ocr_notices(ocr, un)
 
     result = {
         "measure": "font_size", "kind": kind, "preset": preset,

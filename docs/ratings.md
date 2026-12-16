@@ -165,7 +165,9 @@ the same" less than 10.
 
 Readability depends on the audience, so intake asks who it is: a **general** audience, readers of
 English as a **second language**, or **experts** in the field. This is the only place the audience
-changes a rating. Three items are measured and one is judged:
+changes a rating. Three items are measured and one is judged. For experts, vocabulary level and
+acronyms aren't scored: experts know their field's terms, and only judgment can tell which terms
+they wouldn't know, so those two lists become hints for *Language suits the audience*.
 
 - **Vocabulary level** (measured). Each word is looked up in two free CEFR word lists: the
   CEFR-J Wordlist (A1–B2) and the Octanove C1/C2 profile. Inflections are removed first

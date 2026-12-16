@@ -29,6 +29,7 @@ AC-3  Reading order (WCAG 1.3.2 Meaningful Sequence). Screen readers read shapes
 Posters: AC-1 only. Hidden slides are not scored.
 """
 from __future__ import annotations
+import deps  # noqa: F401  (first: a missing package prints how to install it)
 
 import argparse
 import json
@@ -36,6 +37,8 @@ import re
 import sys
 from collections import defaultdict
 from pathlib import Path
+
+from units import Units
 
 DEFAULT_NAME = re.compile(r"^(picture|image|graphic|chart|diagram|content placeholder|object|"
                           r"grafik|bild|imagen|immagine)\s*\d*$|\.(png|jpe?g|gif|svg|emf|wmf|bmp|tiff?|webp)$",
@@ -59,11 +62,6 @@ def _share_level(n: int, total: int) -> int:
     return 3 if share <= 0.10 else 2 if share <= 0.25 else 1
 
 
-def _where(pages: list[int], word: str) -> str:
-    pages = sorted(set(pages))
-    return f"{word}{'s' if len(pages) != 1 else ''} " + ", ".join(map(str, pages[:3]))
-
-
 def _norm(t: str) -> str:
     return re.sub(r"\s+", " ", t).strip().lower()
 
@@ -73,15 +71,19 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
     text = json.loads((out_dir / "text.json").read_text(encoding="utf-8"))
     kind = kind or manifest["kind_guess"]
     pptx = text.get("pptx")
-    word = "slide" if kind == "slides" else "page"
+    u = Units.of(manifest, kind)
     items, findings, notices, units = {}, [], [], []
+    slides_only = {"level": None, "units": 0, "not_for": "posters"} if kind != "slides" else None
     if not pptx:
         for iid in ("AC-1", "AC-2", "AC-3"):
             items[iid] = {"level": None, "units": 0}
-        notices.append({"code": "AC-NO-PPTX", "level": "info",
-                        "message": "Alt text, slide titles, and reading order weren't checked: they are "
-                                   "only available in a .pptx file.",
-                        "advice": "Review the .pptx to check these, if the file will be shared."})
+        if slides_only:
+            items["AC-2"], items["AC-3"] = dict(slides_only), dict(slides_only)
+        if manifest.get("source_type") != "pdf":  # for a PDF, render.py's SRC-PDF note says this (D37)
+            notices.append({"code": "AC-NO-PPTX", "level": "info",
+                            "message": "Alt text, slide titles, and reading order weren't checked: they are "
+                                       "only available in a .pptx file.",
+                            "advice": "Review the .pptx to check these, if the file will be shared."})
         return _write(out_dir, kind, items, findings, notices, units)
 
     shown = [s for s in pptx["slides"] if not s["hidden"]]
@@ -114,7 +116,7 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
             pages = [x["page"] for x in (missing or auto)]
             findings.append({"id": "AC-1", "level": level, "count": len(missing) + len(auto), "confidence": "high",
                              "headline": "; ".join(parts).capitalize() + ".",
-                             "details": f"For example: {_where(pages, word)}. Graphics that add nothing can be "
+                             "details": f"{u.example(pages)}Graphics that add nothing can be "
                                         "marked decorative instead.",
                              "units": sorted(set(pages))})
     else:
@@ -137,15 +139,14 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
         if untitled or repeats:
             parts, details = [], []
             if untitled:
-                parts.append(f"{len(untitled)} {word}{'s' if len(untitled) != 1 else ''} "
-                             f"{'have' if len(untitled) != 1 else 'has'} no title that a screen reader can find")
-                details.append(f"For example: {_where(untitled, word)}. Text that looks like a title but is in a "
+                parts.append(f"{u.count(len(untitled))} no title that a screen reader can find")
+                details.append(f"{u.example(untitled)}Text that looks like a title but is in a "
                                "text box doesn't count.")
             if repeats:
                 t, p = max(repeats.items(), key=lambda kv: len(kv[1]))
                 parts.append(f"{len(repeats)} title{'s are' if len(repeats) != 1 else ' is'} repeated on "
                              "separate slides")
-                details.append(f"E.g. \"{t[:40]}\" on {_where(p, word)}.")
+                details.append(f"E.g. \"{t[:40]}\" on {u.where(p)}.")
             findings.append({"id": "AC-2", "level": level, "count": len(untitled) + len(repeats),
                              "confidence": "high", "headline": "; ".join(parts).capitalize() + ".",
                              "details": " ".join(details), "units": untitled or sorted({x for p in repeats.values() for x in p})})
@@ -157,16 +158,16 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
             items["AC-3"] = {"level": level, "units": len(titled), "confidence": "high", "title_not_first": len(late)}
             if late:
                 findings.append({"id": "AC-3", "level": level, "count": len(late), "confidence": "high",
-                                 "headline": f"On {len(late)} {word}{'s' if len(late) != 1 else ''}, a screen reader "
+                                 "headline": f"{u.on_count(len(late))}, a screen reader "
                                              "reads something else before the title.",
-                                 "details": f"For example: {_where(late, word)}. Check the reading order "
+                                 "details": f"{u.example(late)}Check the reading order "
                                             "(PowerPoint: Home > Arrange > Selection Pane).",
                                  "units": late})
         else:
             items["AC-3"] = {"level": None, "units": 0}
     else:
-        items["AC-2"] = {"level": None, "units": 0}
-        items["AC-3"] = {"level": None, "units": 0}
+        items["AC-2"] = dict(slides_only or {"level": None, "units": 0})
+        items["AC-3"] = dict(slides_only or {"level": None, "units": 0})
 
     for f in findings:
         f["summary"] = f"{f['id']}: {f['headline']} {f['details']}"

@@ -38,6 +38,7 @@ CO-2  Text emphasized by color alone: words in a line whose color differs from t
 Units are pages (slides, or a whole poster). Item level = level reached by 90% of units.
 """
 from __future__ import annotations
+import deps  # noqa: F401  (first: a missing package prints how to install it)
 
 import argparse
 import json
@@ -46,6 +47,8 @@ import sys
 from collections import Counter, defaultdict
 from itertools import combinations
 from pathlib import Path
+
+from units import Units
 
 import numpy as np
 import pymupdf
@@ -348,12 +351,6 @@ def emphasis_spans(spans: list[dict], rules: list, links: list) -> list[dict]:
 
 # ---------- measurement ----------
 
-def _where(units: list[dict], kind: str) -> str:
-    pages = [str(u["page"]) for u in units][:3]
-    word = ("slide", "slides") if kind == "slides" else ("poster", "posters")
-    return f"{word[len(pages) != 1]} " + ", ".join(pages)
-
-
 def _types_text(types: list[str]) -> str:
     names = []
     if any(t.startswith("protan") for t in types) or any(t.startswith("deutan") for t in types):
@@ -404,7 +401,7 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
             unit["CO-1"]["view"] = f"color/{name}"
         units.append(unit)
 
-    unit_word = ("slide", "slides") if kind == "slides" else ("poster", "posters")
+    un = Units.of(manifest, kind)
     items, findings = {}, []
     scored = [u for u in units if not u["hidden"]]
     for iid in ("CO-1", "CO-2"):
@@ -420,16 +417,15 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
         if not low:
             continue
         n = len(low)
-        has = "has" if n == 1 else "have"
         if iid == "CO-1":
             all_types = sorted({t for u in low for x in u[iid]["pairs"] for t in x["types"]})
             ex = low[0]
             pair = ex[iid]["pairs"][0]
-            headline = (f"{n} {unit_word[n != 1]} {has} colors that look alike to people with "
+            headline = (f"{un.count(n)} colors that look alike to people with "
                         f"{_types_text(all_types)}.")
             named = f" (chart series {pair['names'][0]!r} and {pair['names'][1]!r})" if pair.get("names") else ""
-            details = (f"For example: {_where(sorted(low, key=lambda u: u['page']), kind)}. "
-                       f"On {unit_word[0]} {ex['page']}, {pair['colors'][0]} and {pair['colors'][1]}{named} "
+            details = (f"{un.example([u['page'] for u in low])}"
+                       f"On {un.page(ex['page'])}, {pair['colors'][0]} and {pair['colors'][1]}{named} "
                        f"look alike ({', '.join(TYPES[t] for t in pair['types'])}). "
                        f"Simulated view: {ex[iid].get('view', '')}. "
                        "This matters if the colors carry meaning, e.g. in a chart or legend.")
@@ -437,11 +433,12 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
             spans = [x for u in low for x in u[iid]["spans"]]
             n_links = sum(x["link"] for x in spans)
             worst = min(spans, key=lambda x: (x["level"], x["lightness_ratio"]))
-            headline = f"{n} {unit_word[n != 1]} {has} words emphasized by color alone."
-            details = (f"For example: {_where(sorted(low, key=lambda u: u['page']), kind)}"
-                       f" (\"{worst['text'][:40]}\", {worst['color']} in {worst['line_color']} text"
-                       + (f"; looks the same with {_types_text(worst['types'])}" if worst["types"] else "")
-                       + ")." + (f" {n_links} of these are links." if n_links else ""))
+            headline = f"{un.count(n)} words emphasized by color alone."
+            what = (f"\"{worst['text'][:40]}\", {worst['color']} in {worst['line_color']} text"
+                    + (f"; looks the same with {_types_text(worst['types'])}" if worst["types"] else ""))
+            where = "" if un.single else f"{un.where([u['page'] for u in low])} "
+            details = ((f"For example: {where}({what})." if where else f"For example: {what}.")
+                       + (f" {n_links} of these are links." if n_links else ""))
         findings.append({"id": iid, "level": min(u[iid]["level"] for u in low), "count": n,
                          "confidence": items[iid]["confidence"], "headline": headline,
                          "details": details, "summary": f"{iid}: {headline} {details}",
@@ -450,10 +447,8 @@ def measure(out_dir: Path, kind: str | None = None) -> Path:
     notices = []
     photo_pages = [u["page"] for u in units if not u["hidden"] and u["CO-1"]["photos_skipped"]]
     if photo_pages:
-        word = "slides" if kind == "slides" else "pages"
         notices.append({"code": "CO-PHOTOS", "level": "info",
-                        "message": f"Pictures that look like photos weren't checked for color on {word} "
-                                   f"{', '.join(map(str, photo_pages[:8]))}{'…' if len(photo_pages) > 8 else ''}. "
+                        "message": f"Pictures that look like photos weren't checked for color{un.on_pages(photo_pages)}. "
                                    "Charts pasted as pictures (e.g. exported plots) can look like photos.",
                         "advice": "Check the colors of any such charts by eye."})
     result = {"measure": "color", "kind": kind,

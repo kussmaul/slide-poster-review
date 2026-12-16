@@ -14,7 +14,8 @@ tend to accept suggested edits without thinking, and the author knows their cont
 
 Paths below are relative to this skill's folder. Write all output to a working folder outside
 the skill, e.g. `./slide-review/` in the user's current directory (called `OUT` below).
-If a script fails because a module is missing, run `pip install -r requirements.txt` once.
+If a script says a package isn't installed, run the install command it prints (once), or run the
+scripts with the Python the packages were installed for, e.g. a virtual environment's.
 
 ## 1. Intake
 
@@ -25,7 +26,8 @@ Ask only for what you don't already know, in one short message:
 - **Slides: the room**, only if it's large (big room, small screen). Then use `--preset slides-large-room`.
 - **The audience:** a general audience, readers of English as a second language (`--audience l2`),
   or experts in the field (`--audience experts`). This sets the vocabulary level only; text size,
-  contrast, and the other measures are the same for every audience. Also ask for the language if
+  contrast, and the other measures are the same for every audience. For experts, vocabulary level
+  (RD-1) and acronyms (RD-3) aren't scored: their lists become hints for RD-4. Also ask for the language if
   the text isn't English (`--lang de`).
 - **A context rubric** from an organization, conference, course, or lab, if they have one. If
   not, offer an example from `rubrics/examples/` when one fits: a POGIL-style class session, a
@@ -113,6 +115,9 @@ page; a rough list: most entries are ordinary rare words, so check which are ter
 wouldn't know). Look for idioms, culture-specific references, stacked nouns ("student learning
 outcome assessment data"), and terms used before they are explained. Technical terms are fine
 for experts, or when defined. For second-language readers, idioms and phrasal verbs matter most.
+For experts, RD-1 and RD-3 aren't scored, so RD-4 carries them: from `above_target` and `acronyms`,
+decide which terms and acronyms this field's experts wouldn't know (the poster's own method names,
+terms from a neighboring field) and judge those; standard field terms are fine.
 `signals` (Flesch, Flesch-Kincaid) are background only: slide fragments make them read as easy.
 
 **Cognitive load (for CL-1).** Use `hints` in `layout.json`: `slides_over_40_words`,

@@ -8,6 +8,8 @@ For people changing the skill. Users start with [README.md](README.md).
 skill/slide-poster-review/   the skill itself (this folder is what gets installed)
   SKILL.md                   instructions for the agent
   scripts/                   render.py, extract_text.py, font_size.py, ...
+                             shared: units.py (all "slide"/"poster" wording, D39), deps.py
+                             (missing-package hint; every script imports it first)
   rubrics/                   rubric items and viewing presets
   references/                evidence and standards notes
 tests/                       pytest suite; also uses real decks in test-inputs/ (not in git)

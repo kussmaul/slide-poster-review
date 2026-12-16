@@ -21,6 +21,7 @@ Each word gets a cap-height estimate in PDF points (cap_pt) from its box height:
 capitals, digits, or ascenders but no descenders are about cap height; others are scaled.
 """
 from __future__ import annotations
+import deps  # noqa: F401  (first: a missing package prints how to install it)
 
 import argparse
 import json

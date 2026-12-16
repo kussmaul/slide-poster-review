@@ -16,12 +16,15 @@ Not included (needs OCR; see the contrast/OCR step): text inside images, and tex
 draws as outlines (e.g. PowerPoint exports rotated chart axis labels as filled paths).
 """
 from __future__ import annotations
+import deps  # noqa: F401  (first: a missing package prints how to install it)
 
 import io
 import json
 import re
 import sys
 from pathlib import Path
+
+from units import Units
 
 import pymupdf
 
@@ -439,7 +442,7 @@ def outline(result: dict, manifest: dict) -> str:
     """Compact per-page text (one line per text block) for reading the content as a whole."""
     hidden = {p["index"]: p["hidden"] for p in manifest["pages"]}
     titles = {s["index"]: s["title"] for s in (result.get("pptx") or {}).get("slides", [])}
-    unit = "Slide" if manifest.get("kind_guess") == "slides" else "Page"
+    unit = Units.of(manifest).one.capitalize()
     lines = [f"# Outline: {Path(manifest['source']).name}", ""]
     page_blocks = []
     for p in result["pages"]:

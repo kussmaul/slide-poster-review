@@ -30,12 +30,15 @@ levels; the overall score is the weighted average of assessed sections. Issues a
 level (worst first), then section weight x item's share of its section, then how many slides are affected.
 """
 from __future__ import annotations
+import deps  # noqa: F401  (first: a missing package prints how to install it)
 
 import argparse
 import json
 import re
 import sys
 from pathlib import Path
+
+from units import Units
 
 SKILL = Path(__file__).resolve().parents[1]
 LEVEL_RE = re.compile(r"^Level ([1-4])$")
@@ -112,29 +115,6 @@ def load_rubric(extra: list[Path] = ()) -> tuple[dict, dict]:
 
 # ---------- results ----------
 
-_ONE = r"(?:slide|poster|page)"
-SINGLE_PAGE_SUBS = [  # (pattern, replacement): page references that say nothing in a one-page file
-    (re.compile(rf"For example: {_ONE} 1 \(([^()]*)\)\.?"), r"For example: \1."),
-    (re.compile(rf"\s*For example: {_ONE}s? 1\.?(?=\s|$)"), ""),
-    (re.compile(rf"\s*Most on {_ONE} 1\."), ""),
-    (re.compile(rf" \({_ONE} 1\)"), ""),
-    (re.compile(rf" on {_ONE}s? 1(?=[.,;:)]|$)"), ""),
-]
-
-
-def single_page(manifest: dict) -> bool:
-    return sum(1 for p in manifest.get("pages", []) if not p.get("hidden")) == 1
-
-
-def drop_page_refs(text: str | None) -> str | None:
-    """For a one-page file (a single poster or slide): drop "page 1", "poster 1" references."""
-    if not text:
-        return text
-    for pat, rep in SINGLE_PAGE_SUBS:
-        text = pat.sub(rep, text)
-    return text.strip()
-
-
 def _read(path: Path) -> dict | None:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -150,7 +130,10 @@ def not_applicable(out_dir: Path, items: dict, manifest: dict) -> dict:
     for measure_file in MEASURE_FILES:
         for iid, it in ((_read(out_dir / measure_file) or {}).get("items") or {}).items():
             if it.get("level") is None and iid in items:
-                why = ("needs the .pptx" if measure_file == "accessibility.json" and not pptx
+                no_pptx = "not available from a PDF" if manifest.get("source_type") == "pdf" else "needs the .pptx"
+                why = ("for experts, a hint for judging the language" if it.get("hint_only") == "experts"
+                       else "not measured for posters" if it.get("not_for") == "posters"
+                       else no_pptx if measure_file == "accessibility.json" and not pptx
                        else "not measured for posters" if kind == "poster" else "nothing to measure in this file")
                 out[iid] = (items[iid]["name"], why)
     return out
@@ -184,10 +167,9 @@ def collect_results(out_dir: Path, items: dict) -> tuple[dict, list, dict | None
             continue
         pages = j.get("pages") or []
         details = j.get("details") or ""
-        if pages:
-            word = "slide" if (_read(out_dir / "manifest.json") or {}).get("kind_guess", "slides") == "slides" else "poster"
-            details = (details + " " if details else "") + f"For example: {word}{'s' if len(pages) > 1 else ''} " + \
-                ", ".join(map(str, pages[:5])) + "."
+        example = Units.of(_read(out_dir / "manifest.json") or {}).example(pages, limit=5, end=".")
+        if example:
+            details = (details + " " if details else "") + example
         results[iid] = {"level": j["level"], "confidence": j.get("confidence", "medium"),
                         "headline": j.get("headline"), "details": details or None,
                         "count": len(pages)}
@@ -269,7 +251,7 @@ def _context_line(manifest: dict, fs: dict | None, rd: dict | None = None) -> st
                 parts.append(f"printed at {fs['print_size']}")
             else:
                 w, h = pages[0]["width_pt"] / 72, pages[0]["height_pt"] / 72
-                parts.append(f"printed at {w:g} × {h:g} in (assumed)")
+                parts.append(f"printed at {round(w, 1):g} × {round(h, 1):g} in (assumed)")
     if rd:
         parts.append(f"vocabulary for {AUDIENCE_NAMES.get(rd['audience'], rd['audience'])} (CEFR {rd['target']})")
     return " · ".join(parts)
@@ -391,10 +373,6 @@ def build(out_dir: Path, extra_rubrics: list[Path] = (), dest: Path | None = Non
     notices = list(manifest.get("notices", []))
     for measure_file in MEASURE_FILES:
         notices += (_read(out_dir / measure_file) or {}).get("notices", [])
-    if single_page(manifest):
-        for iss in sc["issues"]:
-            iss["headline"], iss["details"] = drop_page_refs(iss["headline"]), drop_page_refs(iss.get("details"))
-        notices = [{**x, "message": drop_page_refs(x["message"])} for x in notices]
     src_name = Path(manifest["source"]).name
     rd = _read(out_dir / "readability.json")
     names = [rubric_title(Path(r)) for r in extra_rubrics]
@@ -403,7 +381,7 @@ def build(out_dir: Path, extra_rubrics: list[Path] = (), dest: Path | None = Non
     old = read_snapshot(review) if review else None
     snap = snapshot(sc)
     if old:  # D29: a re-review says what changed, at the top, after the score table
-        unit = "slides" if manifest.get("kind_guess", "slides") == "slides" else "pages"
+        unit = Units.of(manifest).many
         lines = md.split("\n")
         at = next((k for k, l in enumerate(lines) if l.startswith("4 is best.")), len(lines) - 1) + 1
         md = "\n".join(lines[:at] + [""] + changes_section(old, snap, unit) + lines[at:])
@@ -411,13 +389,14 @@ def build(out_dir: Path, extra_rubrics: list[Path] = (), dest: Path | None = Non
     if marked and marked["pages"]:
         n = len(marked["pages"])
         tail = "_This review reports issues only"
-        if manifest.get("kind_guess", "slides") == "slides":
-            what = (f"on {n} slide{'s' if n != 1 else ''}, with notes printed below each one and a summary at "
+        un = Units.of(manifest)
+        if un.kind == "slides":
+            what = (f"{un.on_count(n).lower()}, with notes printed below each one and a summary at "
                     "the end. Page numbers match the deck.")
-        elif len(manifest["pages"]) == 1:
+        elif un.single:
             what = "on the poster, with notes on the pages after it."
         else:
-            what = f"on {n} posters, with notes on the pages after them. Page numbers match the file."
+            what = f"on {n} {un.noun(n)}, with notes on the pages after them. Page numbers match the file."
         md = md.replace(tail, f"**Marked-up copy:** `{marked['pdf']}` has a numbered box at each measured "
                               f"issue {what}\n\n" + tail, 1)
     (out_dir / "scorecard.md").write_text(md, encoding="utf-8")
