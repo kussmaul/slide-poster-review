@@ -34,7 +34,9 @@ LEVEL_COLORS = {1: (200, 0, 0), 2: (230, 110, 0), 3: (215, 165, 0)}
 MAX_BOXES = 30                    # numbered boxes per page; the rest are summarized
 PNG_DPI = 110                     # --png previews
 NOTE_SIZE = 1 / 38                # note text size, as a share of the slide height (14 pt at 540 pt)
-TEXT = (0, 0, 0)                  # notes are black on white: 21:1
+NOTES_PAGE = (612, 792)          # posters: Review notes on US letter pages (D36)
+NOTES_PAGE_SIZE = 11.0           # posters: note text size on those pages, pt
+TEXT = (0, 0, 0)                # notes are black on white: 21:1
 MEASURES = ("font_size", "contrast", "color", "readability", "layout", "accessibility")
 
 
@@ -314,7 +316,8 @@ def _wrap(text: str, size: float, width: float, font: str = "helv") -> list[str]
     return out + [cur]
 
 
-def page_lines(boxes: list, notes: list, names: dict) -> tuple[list[dict], list[tuple[int, str]]]:
+def page_lines(boxes: list, notes: list, names: dict,
+               whole: str = "deck") -> tuple[list[dict], list[tuple[int, str]]]:
     """(places shown as numbered boxes, note lines as (level, text)): numbered places, then page-wide."""
     places = _places(boxes)
     shown, extra = places[:MAX_BOXES], places[MAX_BOXES:]
@@ -326,7 +329,7 @@ def page_lines(boxes: list, notes: list, names: dict) -> tuple[list[dict], list[
     for nt in sorted(notes, key=lambda x: (x["level"], x["id"])):
         if nt["id"] not in seen:
             seen.add(nt["id"])
-            kind = "judged, for the deck" if nt.get("judged") else "for the deck"
+            kind = f"judged, for the {whole}" if nt.get("judged") else f"for the {whole}"
             lines.append((nt["level"], f"- {nt['id']} {names.get(nt['id'], '')} (Level {nt['level']} {kind})"
                                        + (f": {nt['text']}" if nt["text"] else "")))
     return shown, lines
@@ -388,7 +391,8 @@ def build_pdf(src, manifest: dict, boxes: dict, notes: dict, names: dict, title:
         if mp["hidden"] or not (boxes.get(i) or notes.get(i)):
             out.insert_pdf(src, from_page=i - 1, to_page=i - 1)
             continue
-        shown, lines = page_lines(boxes.get(i, []), notes.get(i, []), names)
+        whole = "poster" if manifest.get("kind_guess") == "poster" else "deck"
+        shown, lines = page_lines(boxes.get(i, []), notes.get(i, []), names, whole)
         if manifest.get("kind_guess") == "poster":  # D33: posters keep their size; notes go at the end
             out.insert_pdf(src, from_page=i - 1, to_page=i - 1)
             draw_boxes(out[-1], shown, H, layer)
@@ -422,8 +426,12 @@ def _summary_pages(out, summary: list, manifest: dict, title: str, size_rect) ->
     import pymupdf
     if not summary:
         return
-    W, H = size_rect.width, size_rect.height  # the slide size, without a notes strip
-    size = max(9.0, H * NOTE_SIZE)
+    if manifest.get("kind_guess") == "poster":  # D36: notes on letter-size pages, not poster-size ones
+        W, H = NOTES_PAGE
+        size = NOTES_PAGE_SIZE
+    else:
+        W, H = size_rect.width, size_rect.height  # the slide size, without a notes strip
+        size = max(9.0, H * NOTE_SIZE)
     margin, lh = size * 2, size * 1.35
     page, y = None, 0.0
 
@@ -437,10 +445,13 @@ def _summary_pages(out, summary: list, manifest: dict, title: str, size_rect) ->
     page.insert_text((margin, y), _plain(f"Review notes: {title}"), fontname="hebo", fontsize=size * 1.4, color=TEXT)
     y += lh * 1.6
     u = _unit(manifest)
-    for line in _wrap(f"{len(summary)} {u}{'s have' if len(summary) != 1 else ' has'} issues. The pages before "
-                      f"these notes are the {u}s, in order, so page numbers match {u} numbers. Numbers in the "
-                      f"notes refer to the numbered boxes on each {u}. Each heading links to its {u}.",
-                      size, W - 2 * margin):
+    if len(manifest["pages"]) == 1:
+        intro = f"Numbers in the notes refer to the numbered boxes on the {u}. The heading links to it."
+    else:
+        intro = (f"{len(summary)} {u}{'s have' if len(summary) != 1 else ' has'} issues. The pages before "
+                 f"these notes are the {u}s, in order, so page numbers match {u} numbers. Numbers in the "
+                 f"notes refer to the numbered boxes on each {u}. Each heading links to its {u}.")
+    for line in _wrap(intro, size, W - 2 * margin):
         page.insert_text((margin, y), line, fontname="helv", fontsize=size, color=TEXT)
         y += lh
     y += lh * 0.5
@@ -448,7 +459,8 @@ def _summary_pages(out, summary: list, manifest: dict, title: str, size_rect) ->
         need = lh * (1 + sum(len(_wrap(t, size, W - 2 * margin - size)) for _, t in rec["lines"]))
         if y + min(need, lh * 3) > H - margin:
             new_page()
-        head = f"{_unit(manifest).capitalize()} {rec['page']}"
+        head = (f"{_unit(manifest).capitalize()} {rec['page']}" if len(manifest["pages"]) > 1
+                else f"The {_unit(manifest)}")
         page.insert_text((margin, y), head, fontname="hebo", fontsize=size, color=(0, 0.2, 0.6))
         hw = pymupdf.get_text_length(head, fontname="hebo", fontsize=size)
         page.insert_link({"kind": pymupdf.LINK_GOTO, "page": rec["page"] - 1,
@@ -470,6 +482,10 @@ def annotate(out_dir: Path, extra_rubrics: list[Path] = (), png: bool = False, d
     _, items = scorecard.load_rubric(extra_rubrics)
     names = {iid: it["name"] for iid, it in items.items()}
     boxes, notes = collect(out_dir)
+    if scorecard.single_page(manifest):
+        for nts in notes.values():
+            for nt in nts:
+                nt["text"] = scorecard.drop_page_refs(nt["text"])
     src = pymupdf.open(out_dir / manifest["pdf"])
     stem = Path(manifest["source"]).stem
     doc, summary = build_pdf(src, manifest, boxes, notes, names, Path(manifest["source"]).name)
@@ -511,8 +527,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     res = json.loads(path.read_text(encoding="utf-8"))
-    unit = "slides" if manifest.get("kind_guess", "slides") == "slides" else "pages"
-    print(f"Marked copy: {res['path']} ({len(res['pages'])} {unit} marked)"
+    n = len(res["pages"])
+    unit = ("slide" if manifest.get("kind_guess", "slides") == "slides" else "page") + ("s" if n != 1 else "")
+    print(f"Marked copy: {res['path']} ({n} {unit} marked)"
           + (" - replaced the previous marked copy" if res.get("replaced") else ""))
     return 0
 

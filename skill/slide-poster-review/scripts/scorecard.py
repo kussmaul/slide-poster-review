@@ -112,6 +112,29 @@ def load_rubric(extra: list[Path] = ()) -> tuple[dict, dict]:
 
 # ---------- results ----------
 
+_ONE = r"(?:slide|poster|page)"
+SINGLE_PAGE_SUBS = [  # (pattern, replacement): page references that say nothing in a one-page file
+    (re.compile(rf"For example: {_ONE} 1 \(([^()]*)\)\.?"), r"For example: \1."),
+    (re.compile(rf"\s*For example: {_ONE}s? 1\.?(?=\s|$)"), ""),
+    (re.compile(rf"\s*Most on {_ONE} 1\."), ""),
+    (re.compile(rf" \({_ONE} 1\)"), ""),
+    (re.compile(rf" on {_ONE}s? 1(?=[.,;:)]|$)"), ""),
+]
+
+
+def single_page(manifest: dict) -> bool:
+    return sum(1 for p in manifest.get("pages", []) if not p.get("hidden")) == 1
+
+
+def drop_page_refs(text: str | None) -> str | None:
+    """For a one-page file (a single poster or slide): drop "page 1", "poster 1" references."""
+    if not text:
+        return text
+    for pat, rep in SINGLE_PAGE_SUBS:
+        text = pat.sub(rep, text)
+    return text.strip()
+
+
 def _read(path: Path) -> dict | None:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -368,6 +391,10 @@ def build(out_dir: Path, extra_rubrics: list[Path] = (), dest: Path | None = Non
     notices = list(manifest.get("notices", []))
     for measure_file in MEASURE_FILES:
         notices += (_read(out_dir / measure_file) or {}).get("notices", [])
+    if single_page(manifest):
+        for iss in sc["issues"]:
+            iss["headline"], iss["details"] = drop_page_refs(iss["headline"]), drop_page_refs(iss.get("details"))
+        notices = [{**x, "message": drop_page_refs(x["message"])} for x in notices]
     src_name = Path(manifest["source"]).name
     rd = _read(out_dir / "readability.json")
     names = [rubric_title(Path(r)) for r in extra_rubrics]
@@ -383,11 +410,16 @@ def build(out_dir: Path, extra_rubrics: list[Path] = (), dest: Path | None = Non
     marked = _read(out_dir / "marked.json")
     if marked and marked["pages"]:
         n = len(marked["pages"])
-        word = "slides" if manifest.get("kind_guess", "slides") == "slides" else "pages"
         tail = "_This review reports issues only"
+        if manifest.get("kind_guess", "slides") == "slides":
+            what = (f"on {n} slide{'s' if n != 1 else ''}, with notes printed below each one and a summary at "
+                    "the end. Page numbers match the deck.")
+        elif len(manifest["pages"]) == 1:
+            what = "on the poster, with notes on the pages after it."
+        else:
+            what = f"on {n} posters, with notes on the pages after them. Page numbers match the file."
         md = md.replace(tail, f"**Marked-up copy:** `{marked['pdf']}` has a numbered box at each measured "
-                              f"issue on {n} {word}, with notes printed below each one and a summary at the "
-                              "end. Page numbers match the deck.\n\n" + tail, 1)
+                              f"issue {what}\n\n" + tail, 1)
     (out_dir / "scorecard.md").write_text(md, encoding="utf-8")
     (out_dir / "scorecard.json").write_text(json.dumps(
         {"source": manifest["source"], "context_rubrics": names, **sc, "notices": notices, "problems": problems,
